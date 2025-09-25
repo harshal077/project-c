@@ -1,0 +1,5413 @@
+{% extends "user_base.html" %}
+{% block title %}Data Input{% endblock %}
+{% load static %}
+{% block topbar %}
+<script src="{% static 'js/autocomplete.js' %}"></script>
+
+<!-- Head (or block for extra CSS) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.4.2/dist/css/tom-select.css">
+
+<div class="topbar-content">
+  <!-- Left: Selected Company -->
+  <div class="topbar-left">
+    {% if selected_company %}
+      <div style="color: limegreen; font-weight: bold;">
+        Selected Company: {{ selected_company.name|cut:"." }}
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Right: User Info -->
+  <div class="topbar-user-info" style="margin-left: auto;">
+    <span class="user-icon">👤</span>
+    <span class="username">{{ user.username }}</span>
+    <a href="{% url 'logout' %}" class="logout-btn">Logout</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div> <!-- ✅ Wrapper div starts here -->
+  <div class="data-input-selector">
+    <form method="get" class="data-input-form">
+      <input type="hidden" name="company" value="{{ selected_company_id }}">
+      <label for="input_id" class="data-input-label">Select Data Input:</label>
+      
+      <select name="input_id" id="input_id" class="data-input-dropdown" onchange="redirectToForm(this)">
+        {# placeholder only selected when nothing chosen #}
+        <option value="" disabled {% if not request.GET.input_id %}selected{% endif %}>
+          Select Input File
+        </option>
+
+        {% for input in data_inputs %}
+          <option value="{{ input.id }}" {% if request.GET.input_id == input.id|stringformat:"s" %}selected{% endif %}>
+            {% if input.name == "FUEL VOUCHER ISSUE" %}FUEL DATA INPUT{% else %}{{ input.name }}{% endif %}
+          </option>
+        {% empty %}
+          <option disabled>No inputs available</option>
+        {% endfor %}
+
+        <option value="refill" {% if request.GET.input_id == 'refill' %}selected{% endif %}>
+          REFILL PUMP STATION
+        </option>
+        <option value="trip_sheet_issue" {% if request.GET.input_id == 'trip_sheet_issue' %}selected{% endif %}>
+          TRIP SHEET ISSUE
+        </option>
+        <option value="fuel_sheet_issue" {% if request.GET.input_id == 'fuel_sheet_issue' %}selected{% endif %}>
+          FUEL SHEET ISSUE
+        </option>
+      </select>
+
+    </form>
+    {% if show_fuel_form or show_trip_form  %}
+      <div id="equip-pill" class="equip-pill equip-pill--mini" style="display:none;"></div>
+    {% endif %}
+  </div>
+
+{% if show_trip_form and form %}
+  <div class="form-scroll-wrapper">
+    <form method="post" class="trip-data-form" id="trip-form">
+      {% csrf_token %}
+      {% if form.instance.pk %}
+        <input type="hidden" name="entry_id" value="{{ form.instance.pk }}">
+        <input type="hidden" name="full_edit" value="true">
+      {% endif %}
+      <datalist id="trip_from_suggest"></datalist>
+<datalist id="trip_to_suggest"></datalist>
+
+      {# keep real b_no hidden; TSI select is the visible B.No. #}
+      {{ form.b_no }}
+
+      <!-- ROW 1: dated, bno(TSI), equipment, odo meter status, driver name, driver mobile -->
+      <div class="form-row align-items-end">
+
+        <div class="form-field">
+          <label for="{{ form.tsi.id_for_label }}">V.No.</label>
+          {{ form.tsi }}
+          {% if form.tsi.errors %}<div class="field-error">{{ form.tsi.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ form.receipt_date.id_for_label }}">Receipt date</label>
+          {{ form.receipt_date }}
+          {% if form.receipt_date.errors %}<div class="field-error">{{ form.receipt_date.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ form.dated.id_for_label }}">{{ form.dated.label }}</label>
+          {{ form.dated }}
+          {% if form.dated.errors %}<div class="field-error">{{ form.dated.errors }}</div>{% endif %}
+        </div>
+        
+        <div class="form-field">
+          <label for="{{ form.yard.id_for_label }}">{{ form.yard.label }}</label>
+          {{ form.yard }}
+          {% if form.yard.errors %}<div class="field-error">{{ form.yard.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ form.machine_name.id_for_label }}">{{ form.machine_name.label }}</label>
+          {{ form.machine_name }}
+          {% if form.machine_name.errors %}<div class="field-error">{{ form.machine_name.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ form.odo_meter_status.id_for_label }}">{{ form.odo_meter_status.label }}</label>
+          {{ form.odo_meter_status }}
+          {% if form.odo_meter_status.errors %}<div class="field-error">{{ form.odo_meter_status.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ form.driver_name.id_for_label }}">{{ form.driver_name.label }}</label>
+          {{ form.driver_name }}
+          {% if form.driver_name.errors %}<div class="field-error">{{ form.driver_name.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ form.driver_mobile.id_for_label }}">{{ form.driver_mobile.label }}</label>
+          {{ form.driver_mobile }}
+          {% if form.driver_mobile.errors %}<div class="field-error">{{ form.driver_mobile.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <!-- ROW 2: wrap the existing row in a container and mark it as a segment -->
+       <div id="trip-row2-container">
+        {% if edit_segments %}
+          {% for seg in edit_segments %}
+            <div class="form-row trip-row2" data-index="{{ forloop.counter0 }}">
+              <div class="form-field">
+                <label>Trip start date</label>
+                <input type="datetime-local" name="trip_start_datetime"
+                      class="datetime-field"
+                      value="{{ seg.trip_start_datetime }}">
+              </div>
+
+              <div class="form-field">
+                <label>Trip from</label>
+                <input type="text" name="trip_from" value="{{ seg.trip_from }}"list="trip_from_suggest">
+              </div>
+
+              <div class="form-field">
+                <label>Trip complete date</label>
+                <input type="datetime-local" name="trip_complete_datetime"
+                      class="datetime-field"
+                      value="{{ seg.trip_complete_datetime }}">
+              </div>
+
+              <div class="form-field">
+                <label>Trip to</label>
+                <input type="text" name="trip_to" value="{{ seg.trip_to }}" list="trip_to_suggest">
+              </div>
+
+              <div class="form-field">
+                <label>Last reading</label>
+                <input type="text" name="last_reading" value="{{ seg.last_reading }}">
+              </div>
+
+              <div class="form-field">
+                <label>Closing reading</label>
+                <input type="text" name="closing_reading" value="{{ seg.closing_reading }}">
+              </div>
+
+              <div class="form-field">
+                <label>Net km</label>
+                <input type="text" name="net_km" value="{{ seg.net_km }}">
+              </div>
+
+              <div class="form-field">
+                <label>Remark</label>
+                <div class="remark-inline">
+                  <textarea name="remark">{{ seg.remark }}</textarea>
+                  {% if forloop.first %}
+                    <button type="button" id="add-trip-segment"
+                            class="btn-add-segment"
+                            aria-label="Add another segment">+</button>
+                  {% else %}
+                    <button type="button" class="btn-minus"
+                            aria-label="Remove row">−</button>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <!-- fallback: your original single row (new form case) -->
+          <div id="trip-row2-container">
+            <div class="form-row trip-row2" data-index="0">
+              {# ---- your current Row 2 START (unchanged) ---- #}
+              <div class="form-field">
+                <label for="trip_start_datetime">Trip start date</label>
+                <input type="datetime-local" name="trip_start_datetime" class="datetime-field"
+                      value="{{ request.POST.trip_start_datetime|default:form.instance.trip_start_date|date:'Y-m-d\\TH:i' }}">
+              </div>
+
+              <div class="form-field">
+                <label for="{{ form.trip_from.id_for_label }}">{{ form.trip_from.label }}</label>
+                {{ form.trip_from }}
+                {% if form.trip_from.errors %}<div class="field-error">{{ form.trip_from.errors }}</div>{% endif %}
+              </div>
+
+              <div class="form-field">
+                <label for="trip_complete_datetime">Trip complete date</label>
+                <input type="datetime-local" name="trip_complete_datetime" class="datetime-field"
+                      value="{{ request.POST.trip_complete_datetime|default:form.instance.trip_complete_date|date:'Y-m-d\\TH:i' }}">
+              </div>
+
+              <div class="form-field">
+                <label for="{{ form.trip_to.id_for_label }}">{{ form.trip_to.label }}</label>
+                {{ form.trip_to }}
+                {% if form.trip_to.errors %}<div class="field-error">{{ form.trip_to.errors }}</div>{% endif %}
+              </div>
+              <script>
+                (function () {
+                  var fromEl = document.getElementById("{{ form.trip_from.id_for_label }}");
+                  if (fromEl) fromEl.setAttribute("list", "trip_from_suggest");
+                  var toEl = document.getElementById("{{ form.trip_to.id_for_label }}");
+                  if (toEl) toEl.setAttribute("list", "trip_to_suggest");
+                })();
+              </script>
+              <div class="form-field">
+                <label for="{{ form.last_reading.id_for_label }}">{{ form.last_reading.label }}</label>
+                {{ form.last_reading }}
+                {% if form.last_reading.errors %}<div class="field-error">{{ form.last_reading.errors }}</div>{% endif %}
+              </div>
+
+              <div class="form-field">
+                <label for="{{ form.closing_reading.id_for_label }}">{{ form.closing_reading.label }}</label>
+                {{ form.closing_reading }}
+                {% if form.closing_reading.errors %}<div class="field-error">{{ form.closing_reading.errors }}</div>{% endif %}
+              </div>
+
+              <div class="form-field">
+                <label for="{{ form.net_km.id_for_label }}">{{ form.net_km.label }}</label>
+                {{ form.net_km }}
+                {% if form.net_km.errors %}<div class="field-error">{{ form.net_km.errors }}</div>{% endif %}
+              </div>
+
+              <div class="form-field">
+                <label for="{{ form.remark.id_for_label }}">{{ form.remark.label }}</label>
+
+                  <div class="remark-inline">
+                    {{ form.remark }}
+                    <button type="button" id="add-trip-segment"
+                            class="btn-add-segment"
+                            style="display:none;"
+                            aria-label="Add another segment">+</button>
+                  </div>
+
+                {% if form.remark.errors %}<div class="field-error">{{ form.remark.errors }}</div>{% endif %}
+              </div>
+              {# ---- your current Row 2 END ---- #}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+
+
+
+      <div style="display:flex; gap:10px; margin-top:10px;">
+        <button type="submit" class="company-submit-button">
+          {% if form.instance.pk %}Update{% else %}Save{% endif %}
+        </button>
+
+        <!-- filters/search exactly as you already had -->
+        <div class="filter-controls">
+          <input type="date" id="startDate" name="start" value="{{ request.GET.start|default:'' }}">
+          <span>to</span>
+          <input type="date" id="endDate" name="end" value="{{ request.GET.end|default:'' }}">
+          <button onclick="filterByDate()" class="filter-btn">Filter</button>
+          <select id="quickFilter" onchange="quickDateFilter(this.value)">
+            <option value="">Quick Filter</option>
+            <option value="7days">Last 7 Days</option>
+            <option value="1month">Last Month</option>
+            <option value="1year">This Year</option>
+            <option value="all">All Time</option>
+          </select>
+          <button id="download-excel" type="button" class="btn btn-outline-primary">
+            <i class="fas fa-file-excel"></i> Excel
+          </button>
+        </div>
+
+        <div class="table-search-wrapper">
+          <input type="search" id="equipmentSearch"
+       placeholder="Search Machine Name..."
+       value="{{ q|default:'' }}">
+        </div>
+      </div>
+    </form>
+  </div>
+{% endif %}
+
+  {% if show_trip_form %}
+    
+
+    {% if trip_entries %}
+      <div class="trip-scroll-container">
+        <table class="trip-data-table" id="trip-table">
+          <thead>
+            <tr>
+              {% for header in trip_headers %}
+                <th>
+                  {% if header == "B.No." %}V.No.{% else %}{{ header }}{% endif %}
+                </th>
+              {% endfor %}
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {% for row in trip_entries %}
+              <tr>
+                {% for key, val in row.items %}
+                  {% if key != 'ID' %}
+                    <td>{{ val }}</td>
+                  {% endif %}
+                {% endfor %}
+                <td style="white-space: nowrap;">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <a href="{% url 'user_data_input' %}?editing=true&entry_id={{ row.ID }}&input_id={{ selected_input.id }}&company={{ selected_company_id }}" class="btn-ghost btn-edit">
+                      Edit
+                    </a>
+                    <a href="{% url 'trip_data_pdf' row.ID %}" class="btn-ghost btn-print" title="Print">
+                      <i class="fas fa-print"></i>
+                    </a>
+                    <!-- NEW: View (inline preview in new tab) -->
+                    <a href="{% url 'trip_data_pdf' row.ID %}?preview=1"
+                      target="_blank"
+                      class="btn-ghost btn-view"
+                      title="View">
+                      <i class="fas fa-eye"></i>
+                    </a>
+                    <form method="post" action="{% url 'delete_trip_entry' row.ID %}" style="margin: 0;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn-ghost btn-delete" title="Delete" onclick="return confirm('Delete this entry?')">
+                        <i class="fas fa-times"></i>
+                      </button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+        <!-- ✅ Pagination block inside scroll-container -->
+        <div class="filter-controls" style="margin-top: 10px; justify-content: space-between; flex-wrap: wrap; display: flex;">
+          <!-- Left: Page size dropdown -->
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label for="trip-page-size">Show</label>
+            <select id="trip-page-size" onchange="updateTripPageSize()" style="height: 30px;">
+              <option value="5" {% if page_size == 5 %}selected{% endif %}>5</option>
+              <option value="10" {% if page_size == 10 %}selected{% endif %}>10</option>
+              <option value="15" {% if page_size == 15 %}selected{% endif %}>15</option>
+            </select>
+            <span>entries</span>
+          </div>
+
+         <!-- Right: Pagination -->
+
+
+        <div class="pagination" style="margin-left: auto; text-align: right;">
+          {% if trip_page.has_previous %}
+            <a href="?input_id={{ selected_input.id }}&company={{ selected_company_id|urlencode }}
+            {% if request.GET.start %}&start={{ request.GET.start|urlencode }}{% endif %}
+            {% if request.GET.end %}&end={{ request.GET.end|urlencode }}{% endif %}
+            {% if request.GET.q %}&q={{ request.GET.q|urlencode }}{% endif %}
+            &page={{ trip_page.previous_page_number }}&page_size={{ trip_page_size }}">
+              Previous
+            </a>
+          {% endif %}
+
+          <span>Page {{ trip_page.number }} of {{ trip_page.paginator.num_pages }}</span>
+
+          {% if trip_page.has_next %}
+            <a href="?input_id={{ selected_input.id }}&company={{ selected_company_id|urlencode }}
+            {% if request.GET.start %}&start={{ request.GET.start|urlencode }}{% endif %}
+            {% if request.GET.end %}&end={{ request.GET.end|urlencode }}{% endif %}
+            {% if request.GET.q %}&q={{ request.GET.q|urlencode }}{% endif %}
+            &page={{ trip_page.next_page_number }}&page_size={{ trip_page_size }}">
+              Next
+            </a>
+          {% endif %}
+        </div>
+      <!-- closes .trip-scroll-container -->
+
+    {% else %}
+      <!-- No results -->
+      <p style="margin-top: 20px; color: red; font-weight: bold;">
+        No entries found in this date range.
+      </p>
+    {% endif %}
+  {% endif %}
+
+  </div>
+
+{# put this above the form #}
+{% if messages %}
+  {% for m in messages %}
+    <div class="alert {% if m.tags %}alert-{{ m.tags }}{% endif %}">{{ m }}</div>
+  {% endfor %}
+{% endif %}
+  <!-- fuel voucher form -->
+{% if show_fuel_form and fuel_form %}
+<form method="post"
+      action="{% url 'user_data_input' %}?input_id=fuel_sheet_issue&company={{ selected_company_id }}"
+      class="trip-data-form" id="fuel-form">
+  {% csrf_token %}
+  {# carry ?from=... into POST as "next" #}
+  {% if request.GET.from %}
+    <input type="hidden" name="next" value="{{ request.GET.from }}">
+  {% endif %}
+  <!-- suggestion sources for fuel form -->
+<datalist id="fuel_trip_from_suggest"></datalist>
+<datalist id="fuel_trip_to_suggest"></datalist>
+  {% if fuel_form.instance.pk %}
+    {# EDIT MODE #}
+    <input type="hidden" name="entry_id" value="{{ fuel_form.instance.pk }}">
+    <input type="hidden" name="full_edit" value="true">
+  {% else %}
+    {# CREATE MODE #}
+    <input type="hidden" name="fuel_submit" value="1">
+  {% endif %}
+
+  <div class="form-row">
+    {% for field in fuel_form %}
+      {% if field.name != "remark" %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+
+    <div style="display:flex; gap:10px; margin-top:10px;">
+      <button type="submit" class="company-submit-button">
+        {% if fuel_form.instance.pk %}Update{% else %}Issue{% endif %}
+      </button>
+
+      <!-- IMPORTANT: do not submit the form -->
+      <!-- <button type="button" class="filter-btn" onclick="applyFuelFilter()">Apply Filter</button> -->
+    </div>
+  </div>
+</form>
+{% endif %}
+
+  <!-- FUEL VOUCHER TABLE -->
+  {# === Fuel Voucher filters (above the table) === #}
+  {% if selected_input.name == "FUEL VOUCHER ISSUE" %}
+    <div class="table-controls-row" style="margin:6px 0 10px;">
+      <div class="filter-controls">
+        <select id="fuel-filter-type" onchange="toggleFuelDateFilter()">
+          <option value="none"   {% if not request.GET.filter or request.GET.filter == "none" %}selected{% endif %}>All</option>
+          <option value="open"   {% if request.GET.filter == "open" %}selected{% endif %}>Open</option>
+          <option value="closed" {% if request.GET.filter == "closed" %}selected{% endif %}>Closed</option>
+          <option value="date"   {% if request.GET.filter == "date" %}selected{% endif %}>By Date</option>
+        </select>
+
+        <div id="fuel-date-range" style="display:none; align-items:center; gap:6px; margin-left:6px;">
+          <input type="date" id="fuel-start-date" value="{{ request.GET.start_date|default:'' }}">
+          <span>to</span>
+          <input type="date" id="fuel-end-date" value="{{ request.GET.end_date|default:'' }}">
+        </div>
+
+        <button type="button" class="filter-btn" style="margin-left:6px;" onclick="applyFuelFilter()">Apply</button>
+      </div>
+      <div class="table-search-wrapper" style="margin-left:auto;">
+      <input type="search" id="fuelEquipmentSearch"
+             placeholder="Search Machine Name..."
+             value="{{ fq|default:'' }}">
+    </div>
+    </div>
+  {% endif %}
+  {% if show_fuel_sheet_table and fuel_sheet_entries %}
+  <div class="trip-scroll-container">
+    <table class="trip-data-table">
+      <thead>
+        <tr>
+          {% for key in fuel_sheet_entries.0.keys %}
+            {% if key != "ID" %}<th>{{ key }}</th>{% endif %}
+          {% endfor %}
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in fuel_sheet_entries %}
+          <tr>
+            {% for key, val in row.items %}
+              {% if key != "ID" %}<td>{{ val }}</td>{% endif %}
+            {% endfor %}
+            <td style="white-space:nowrap;">
+              <a class="btn-ghost btn-edit"
+                 href="{% url 'user_data_input' %}?editing=true&entry_id={{ row.ID }}&input_id=fuel_sheet_issue&company={{ selected_company_id }}">
+                Edit
+              </a>
+              {# print still allowed #}
+              <a class="btn-icon btn-print"
+                 href="{% url 'fuel_voucher_pdf' row.ID %}"
+                 >
+                <i class="fas fa-print"></i>
+              </a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+
+  {% if show_fuel_table and fuel_entries %}
+    <div class="trip-scroll-container">
+      <table id="fuel-table" class="trip-data-table">
+        <thead>
+          <tr>
+            {% for key in fuel_entries.0.keys %}
+              {% if key != "ID" and key != "IsClosed" %}
+                <th {% if key == "Current Reading" or key == "Unit" %} style="width: 100px;" {% endif %}>
+                    {% if key == "Voucher Type" %}
+                      Voucher Status
+                    {% elif key == "B.No." or key == "Bno" %}
+                       V.No.
+                    {% else %}
+                      {{ key }}
+                    {% endif %}
+                </th>
+              {% endif %}
+            {% endfor %}
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in fuel_entries %}
+            <tr data-entry-id="{{ row.ID }}" class="{% if row.IsClosed %}closed-row{% endif %}">
+              {% for key, val in row.items %}
+                {% if key != "ID" and key != "IsClosed" %}
+                  <td>
+                    {% if key == "Current Reading" %}
+                      <form method="post" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="entry_id" value="{{ row.ID }}">
+                        <input type="text" name="current_reading" value="{{ val }}" style="width:60px;"
+                              {% if row.IsClosed %}readonly{% else %}onblur="this.form.submit()"{% endif %}>
+                      </form>
+
+                    {% elif key == "Unit" %}
+                      <div class="unit-cell" style="display:flex; align-items:center; gap:8px;">
+                        <form method="post" style="margin:0; display:flex; align-items:center;">
+                          {% csrf_token %}
+                          <input type="hidden" name="entry_id" value="{{ row.ID }}">
+                          <input type="text" name="unit" value="{{ val }}" style="width:60px;"
+                                {% if row.IsClosed %}readonly{% else %}onblur="this.form.submit()"{% endif %}>
+                        </form>
+
+                        {% if not row.IsClosed %}
+                          <button type="button" class="close-btn"
+                                  onclick="openCloseModal('{{ row.ID }}')"
+                                  style="color:red; border:1px solid red; background:transparent; padding:3px 8px; border-radius:4px;">
+                            Close Request
+                          </button>
+                        {% else %}
+                          <span class="closed-label">Closed Voucher</span>
+                        {% endif %}
+                      </div>
+
+                    {% elif key == "Voucher Type" %}
+                      {% if not row.IsClosed %}
+                        <span class="status-open">
+                          <span class="status-dot" aria-hidden="true"></span>
+                          Open
+                        </span>
+                      {% else %}
+                        <span class="closed-label">✔ {{ val }}</span>
+                        
+                      {% endif %}
+
+
+                    {% else %}
+                      {{ val }}
+                    {% endif %}
+
+                  </td>
+                {% endif %}
+              {% endfor %}
+
+              <!-- ACTIONS -->
+              <td style="white-space: nowrap;">
+                <div style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
+                  
+                  {% if not row.IsClosed %}
+                    <a class="btn btn-edit"
+                      href="{% url 'user_data_input' %}?editing=true&entry_id={{ row.ID }}&input_id=fuel_sheet_issue&company={{ selected_company_id }}&from=voucher">
+                      Edit
+                    </a>
+                  {% else %}
+                    <button class="btn btn-disabled" disabled>Edit</button>
+                  {% endif %}
+
+                  {# VIEW: eye icon; opens inline (dl=0) #}
+                  {% if row.ID %}
+                    <a class="btn-icon btn-view"
+                      href="{% url 'fuel_voucher_pdf' row.ID %}"
+                      title="View"
+                      aria-label="View"
+                      onclick="event.preventDefault();
+                                if(!this || !this.href){return false;}
+                                try{
+                                  var tz=(Intl.DateTimeFormat().resolvedOptions().timeZone)||'UTC';
+                                  var h=this.href;
+                                  if(typeof URL==='function'){
+                                    var u=new URL(h, location.origin);
+                                    u.searchParams.set('tz', tz);
+                                    u.searchParams.set('dl','0');   // inline view
+                                    window.open(u.toString(),'_blank','noopener');
+                                  }else{
+                                    var sep=h.indexOf('?')>-1 ? '&' : '?';
+                                    window.open(h+sep+'tz='+encodeURIComponent(tz)+'&dl=0','_blank','noopener');
+                                  }
+                                }catch(e){
+                                  window.open(this.href,'_blank','noopener');
+                                }
+                                return false;">
+                      <i class="fas fa-eye"></i>
+                    </a>
+                  {% else %}
+                    <button class="btn-icon btn-view" disabled title="Missing ID"
+                            style="opacity:.5; cursor:not-allowed; pointer-events:none;">
+                      <i class="fas fa-eye"></i>
+                    </button>
+                  {% endif %}
+
+
+                  <a class="btn-icon btn-print"
+                    href="{% url 'fuel_voucher_pdf' row.ID %}"
+                    onclick="event.preventDefault();
+                              const tz  = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+                              const sep = this.href.includes('?') ? '&' : '?';
+                              const url = this.href + sep + 'tz=' + encodeURIComponent(tz);
+                              window.open(url, '_blank', 'noopener');"
+                    title="Print">
+                    <i class="fas fa-print"></i>
+                  </a>
+
+                  
+
+                  {% if not row.IsClosed %}
+                    <form method="post"
+                          action="{% url 'delete_fuel_voucher' row.ID %}?input_id={{ selected_input_id }}&company={{ selected_company_id }}"
+                          onsubmit="return confirm('Are you sure you want to delete this entry?')"
+                          style="margin: 0;">
+                      {% csrf_token %}
+                      <button type="submit" class="btn-icon btn-delete" title="Delete">
+                        <i class="fas fa-times"></i>
+                      </button>
+                    </form>
+                  {% else %}
+                    <button class="btn-icon btn-delete" disabled
+                            title="Cannot delete a closed voucher"
+                            style="opacity:.5; cursor:not-allowed; pointer-events:none;">
+                      <i class="fas fa-times"></i>
+                    </button>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  <!-- Pagination Controls -->
+  {% if selected_input.name == "FUEL VOUCHER ISSUE" and fuel_page %}
+    <div class="filter-controls" style="margin-top: 10px; justify-content: space-between; flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <label for="page-size">Show</label>
+        <select id="page-size" onchange="updatePageSize()" style="height: 30px;">
+          <option value="5" {% if page_size == 5 %}selected{% endif %}>5</option>
+          <option value="10" {% if page_size == 10 %}selected{% endif %}>10</option>
+          <option value="15" {% if page_size == 15 %}selected{% endif %}>15</option>
+        </select>
+        <span>entries</span>
+      </div>
+      <div class="pagination">
+        {% if fuel_page.has_previous %}
+          <a href="?input_id={{ selected_input.id }}&company={{ selected_company_id }}
+                  {% if request.GET.filter %}&filter={{ request.GET.filter|urlencode }}{% endif %}
+                  {% if request.GET.start_date %}&start_date={{ request.GET.start_date|urlencode }}{% endif %}
+                  {% if request.GET.end_date %}&end_date={{ request.GET.end_date|urlencode }}{% endif %}
+                  {% if request.GET.fq %}&fq={{ request.GET.fq|urlencode }}{% endif %}
+                  &page={{ fuel_page.previous_page_number }}&page_size={{ page_size }}">Previous</a>
+        {% endif %}
+
+        <!-- ✅ add this status line -->
+        <span>Page {{ fuel_page.number }} of {{ fuel_page.paginator.num_pages }}</span>
+
+        {% if fuel_page.has_next %}
+          <a href="?input_id={{ selected_input.id }}&company={{ selected_company_id }}
+                  {% if request.GET.filter %}&filter={{ request.GET.filter|urlencode }}{% endif %}
+                  {% if request.GET.start_date %}&start_date={{ request.GET.start_date|urlencode }}{% endif %}
+                  {% if request.GET.end_date %}&end_date={{ request.GET.end_date|urlencode }}{% endif %}
+                  {% if request.GET.fq %}&fq={{ request.GET.fq|urlencode }}{% endif %}
+                  &page={{ fuel_page.next_page_number }}&page_size={{ page_size }}">Next</a>
+        {% endif %}
+      </div>
+
+    </div>
+  {% endif %}
+
+
+
+
+    <div id="closeModal" class="modal" style="display:none;">
+      <div class="modal-content">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <h3>Close Voucher</h3>
+        <form method="post" onsubmit="return validateBeforeClose()">
+          {% csrf_token %}
+          <input type="hidden" id="closeEntryId" name="entry_id">
+          <label for="close_date">Closing Date:</label>
+          <input type="date" name="close_date" required>
+          <label for="close_remark" style="margin-top:8px;">Remarks:</label>
+          <select name="close_remark" id="close_remark" required>
+            <option value="" disabled selected>Select remark</option>
+            <option value="Return">Return</option>
+            <option value="Damage">Damage</option>
+            <option value="Misplaced">Misplaced</option>
+          </select>
+          <button type="submit" name="close_entry_final" class="btn-confirm-close">Confirm Close</button>
+          <div id="close-error" style="color: red; margin-top: 5px;"></div>
+        </form>
+      </div>
+    </div>
+
+<!-- Refill Pump Station  -->
+{% if show_refill_form and refill_form %}
+  <div class="form-scroll-wrapper">
+    <form method="post" class="trip-data-form" id="refill-form">
+      {% csrf_token %}
+      {% if refill_form.instance.pk %}
+        <input type="hidden" name="entry_id" value="{{ refill_form.instance.pk }}">
+        <input type="hidden" name="full_edit" value="true">
+      {% endif %}
+
+      <div class="form-row">
+        {% for field in refill_form %}
+          <div class="form-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+          </div>
+        {% endfor %}
+
+        <div class="form-field" style="align-self:flex-end; min-width:110px; max-width:120px;">
+          <button type="submit" class="company-submit-button">
+            {% if refill_form.instance.pk %}Update{% else %}Save{% endif %}
+          </button>
+        </div>
+      </div>
+    </form>  <!-- ✅ close the POST form here -->
+  </div>
+
+  {# ✅ Filters OUTSIDE the form so Enter won't POST #}
+  <div style="display:flex; gap:10px; margin-top:10px;">
+    <div class="filter-controls">
+      <input type="date" id="refill-start" name="rstart" value="{{ request.GET.rstart|default:'' }}">
+      <span>to</span>
+      <input type="date" id="refill-end" name="rend" value="{{ request.GET.rend|default:'' }}">
+      <button type="button" onclick="filterRefillByDate()" class="filter-btn">Filter</button>
+      <select id="refill-quick" onchange="quickRefillFilter(this.value)">
+        <option value="">Quick Filter</option>
+        <option value="7days">Last 7 Days</option>
+        <option value="1month">Last Month</option>
+        <option value="1year">This Year</option>
+        <option value="all">All Time</option>
+      </select>
+    </div>
+  </div>
+{% endif %}
+{% if refill_entries %}
+  <div class="trip-scroll-container">
+    <table class="trip-data-table" id="refill-table"
+         style="width:100%; border-collapse:collapse; table-layout:auto;">
+      <thead>
+        <tr>
+          {% for h in refill_headers %}<th>{{ h }}</th>{% endfor %}
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in refill_entries %}
+          <tr data-entry-id="{{ row.ID }}">
+            {% for k, v in row.items %}
+              {% if k != 'ID' %}
+                <td>
+                  {% if k == "Current Reading" %}
+                    <form method="post" style="margin:0;">
+                      {% csrf_token %}
+                      <input type="hidden" name="entry_id" value="{{ row.ID }}">
+                      <input type="text" name="current_reading" value="{{ v }}" style="width:60px;" onblur="this.form.submit()">
+                    </form>
+                  {% elif k == "Units" %}
+                    <form method="post" style="margin:0;">
+                      {% csrf_token %}
+                      <input type="hidden" name="entry_id" value="{{ row.ID }}">
+                      <input type="text" name="units" value="{{ v }}" style="width:60px;" onblur="this.form.submit()">
+                    </form>
+                  {% else %}
+                    {{ v }}
+                  {% endif %}
+                </td>
+              {% endif %}
+            {% endfor %}
+
+            <td style="white-space:nowrap; text-align:center; vertical-align:middle;">
+              <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
+                <a href="{% url 'user_data_input' %}?editing=true&entry_id={{ row.ID }}&input_id=refill{% if selected_company_id %}&company={{ selected_company_id }}{% endif %}" class="btn btn-edit">Edit</a>
+                <button class="btn-icon btn-print" title="Print"><i class="fas fa-print"></i></button>
+                <form method="post" action="{% url 'delete_refill_entry' row.ID %}?company={{ selected_company_id }}" style="margin:0;" onsubmit="return confirm('Delete this entry?')">
+                  {% csrf_token %}
+                  <button type="submit" class="btn-icon btn-delete" title="Delete"><i class="fas fa-times"></i></button>
+                </form>
+              </div>
+            </td>
+
+          </tr>
+        {% empty %}
+          <tr><td colspan="{{ refill_headers|length|add:1 }}">No entries found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="filter-controls" style="margin-top:10px; justify-content:space-between; align-items:center; flex-wrap:wrap;">
+    <div style="display:flex; align-items:center; gap:8px;">
+      <label for="refill-page-size">Show</label>
+      <select id="refill-page-size" onchange="updateRefillPageSize()" style="height:30px;">
+        <option value="5"  {% if page_size == 5 %}selected{% endif %}>5</option>
+        <option value="10" {% if page_size == 10 %}selected{% endif %}>10</option>
+        <option value="15" {% if page_size == 15 %}selected{% endif %}>15</option>
+      </select>
+      <span>entries</span>
+    </div>
+
+    <div class="pagination" style="margin-left:auto;">
+      {% if refill_page.has_previous %}
+        <a href="?input_id=refill{% if selected_company_id %}&company={{ selected_company_id }}{% endif %}
+                {% if request.GET.rstart %}&rstart={{ request.GET.rstart }}{% endif %}
+                {% if request.GET.rend %}&rend={{ request.GET.rend }}{% endif %}
+                &page={{ refill_page.previous_page_number }}&page_size={{ page_size }}">Previous</a>
+      {% endif %}
+
+      <span>Page {{ refill_page.number }} of {{ refill_page.paginator.num_pages }}</span>
+
+      {% if refill_page.has_next %}
+        <a href="?input_id=refill{% if selected_company_id %}&company={{ selected_company_id }}{% endif %}
+                {% if request.GET.rstart %}&rstart={{ request.GET.rstart }}{% endif %}
+                {% if request.GET.rend %}&rend={{ request.GET.rend }}{% endif %}
+                &page={{ refill_page.next_page_number }}&page_size={{ page_size }}">Next</a>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+<!-- TRIP SHEET -->
+{% if show_tsi_form and tsi_form %}
+  <div class="form-scroll-wrapper">
+    <form method="post" class="trip-data-form" id="tsi-form">
+      {% csrf_token %}
+      <div class="form-row">
+        <div class="form-field">
+          <label for="{{ tsi_form.dated.id_for_label }}">{{ tsi_form.dated.label }}</label>
+          {{ tsi_form.dated }}
+        </div>
+        
+        <div class="form-field">
+          <label for="{{ tsi_form.b_no.id_for_label }}">V.No.</label>
+          {{ tsi_form.b_no }}
+        </div>
+        <div class="form-field" style="min-width:220px;">
+          <label for="{{ tsi_form.yard.id_for_label }}">{{ tsi_form.yard.label }}</label>
+          {{ tsi_form.yard }}
+        </div>
+        <div class="form-field" style="min-width:220px;">
+          <label for="{{ tsi_form.machine.id_for_label }}">{{ tsi_form.machine.label }}</label>
+          {{ tsi_form.machine }}
+        </div>
+        <div class="form-field">
+          <label for="{{ tsi_form.driver_name.id_for_label }}">{{ tsi_form.driver_name.label }}</label>
+          {{ tsi_form.driver_name }}
+        </div>
+        <div class="form-field">
+          <label for="{{ tsi_form.driver_mobile.id_for_label }}">{{ tsi_form.driver_mobile.label }}</label>
+          {{ tsi_form.driver_mobile }}
+        </div>
+        <div class="form-field">
+          <label for="{{ tsi_form.odo_meter_status.id_for_label }}">{{ tsi_form.odo_meter_status.label }}</label>
+          {{ tsi_form.odo_meter_status }}
+        </div>
+
+        <div class="form-field" style="align-self:flex-end; min-width:110px;">
+          <button type="submit" name="tsi_submit" class="company-submit-button">Save</button>
+        </div>
+      </div>
+
+      <!-- inline details box (reuses /api/equipment/<id>/) -->
+      <div id="tsi-equipment-details" class="equipment-details-inline"></div>
+    </form>
+  </div>
+
+  {% if tsi_page %}
+    <div class="trip-scroll-container">
+      <table class="trip-data-table" id="tsi-table">
+        <thead>
+          <tr>
+            <th>Issue Date</th>
+            <th>V.No.</th>
+            <th>Yard</th> 
+            <th>Equipment</th>
+            <th>Driver</th>
+            <th>Driver Mobile</th>
+            <th>Odometer Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in tsi_page.object_list %}
+            <tr>
+              <td>{{ r.dated|date:"d-m-Y" }}</td>
+              <td>{{ r.b_no }}</td>
+              <td>
+                {% if r.yard_name %}
+                  {{ r.yard_name }}
+                {% elif r.machine and r.machine.branch %}
+                  {{ r.machine.branch.full_name }}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>{{ r.machine.equipment_name }}</td>
+              <td>{{ r.driver_name }}</td>
+              <td>{{ r.driver_mobile }}</td>
+              <td>{{ r.odo_meter_status }}</td>
+              <td>
+                <form method="post" action="{% url 'delete_tsi_entry' r.id %}?company={{ selected_company_id }}" style="display:inline" onsubmit="return confirm('Delete this entry?');">
+                  {% csrf_token %}
+                  <button class="btn btn-delete" title="Delete"><i class="fas fa-times"></i></button>
+
+                </form>
+                <a href="{% url 'trip_sheet_pdf' r.id %}"
+                  class="btn-icon btn-print"
+                  title="Print">
+                  <i class="fas fa-print"></i>
+                </a>
+                <a class="btn-icon btn-view"
+                  href="{% url 'trip_sheet_pdf' r.id %}?preview=1"
+                  target="_blank"
+                  title="View">
+                  <i class="fas fa-eye"></i>
+                </a>
+                <!-- </button> -->
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="filter-controls" style="margin-top:10px; justify-content:space-between;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <label for="tsi-page-size">Show</label>
+        <select id="tsi-page-size" onchange="updateTsiPageSize()" style="height:30px;">
+          <option value="5"  {% if page_size == 5 %}selected{% endif %}>5</option>
+          <option value="10" {% if page_size == 10 %}selected{% endif %}>10</option>
+          <option value="15" {% if page_size == 15 %}selected{% endif %}>15</option>
+        </select>
+        <span>entries</span>
+      </div>
+
+      <div class="pagination">
+        {% if tsi_page.has_previous %}
+          <a href="?input_id=trip_sheet_issue&company={{ selected_company_id }}&page={{ tsi_page.previous_page_number }}&page_size={{ page_size }}">Previous</a>
+        {% endif %}
+        <span>Page {{ tsi_page.number }} of {{ tsi_page.paginator.num_pages }}</span>
+        {% if tsi_page.has_next %}
+          <a href="?input_id=trip_sheet_issue&company={{ selected_company_id }}&page={{ tsi_page.next_page_number }}&page_size={{ page_size }}">Next</a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+{% endif %}
+
+{% endblock %}
+
+
+
+{% block extra_css %}
+
+<style>
+/* blinking "Open" */
+@keyframes statusBlink {
+  0%, 60%   { opacity: 1;   }
+  61%, 100% { opacity: 0.25;}
+}
+.status-open{
+  color:#0a7f2e;                 /* green */
+  font-weight:700;
+  display:inline-flex;
+  align-items:center;
+  gap:.4rem;
+  animation:statusBlink 1s linear infinite;
+}
+.status-open .status-dot{
+  width:.6rem; height:.6rem; 
+  border-radius:50%;
+  background:currentColor;
+  display:inline-block;
+}
+
+  
+  input[name="current_reading"],
+input[name="unit"] {
+    text-align: right;
+}
+
+/* Keep remark field width fixed across rows */
+.form-row .form-field.remark-wrap textarea[name="remark"] {
+  
+  resize: vertical;    /* allow height resize if you want */
+}
+
+/* We’ll absolutely-position the small minus button inside this wrap */
+.form-row .form-field.remark-wrap { position: relative; }
+
+/* Shared tiny icon button style */
+.btn-icon-small {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* A red-ish minus variant (your + already has its own style) */
+.btn-minus {
+  border-color: #f5c2c7;
+  color: #c2272d;
+  background: #fff;
+}
+.btn-minus:hover { background: #ffe9ea; }
+
+.label-with-plus{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.remark-inline{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.locked-input {
+  background: #f7f7f7;
+  opacity: .9;
+  pointer-events: none;
+}
+
+/* + button near Remark */
+.btn-add-segment{
+  width: 24px; height: 24px; line-height: 22px; text-align: center;
+  border: 1px solid #28a745; border-radius: 4px; background: #fff; color: #28a745;
+  font-weight: 700; cursor: pointer;
+}
+.btn-add-segment:hover{ background:#28a745; color:#fff; }
+
+
+.data-input-selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;       /* don't wrap to next row */
+  white-space: nowrap;     /* extra guard against wrapping */
+}
+
+/* Let the form take only its natural width */
+.data-input-form {
+  display: flex;           /* so label+select stay tight */
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  flex: 0 0 auto;          /* do NOT grow */
+}
+
+/* Your compact pill — keep it from expanding or wrapping */
+.equip-pill--mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  white-space: nowrap;     /* one line only */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 800px;        /* small pill; tweak as you like */
+  flex: 0 0 auto;          /* do NOT fill remaining width */
+}
+.equip-pill--mini span { white-space: nowrap; }
+
+/* Only applies to Trip Data Table */
+.trip-data-table tbody td {
+  text-align: left !important;
+  vertical-align: middle;
+}
+.trip-scroll-container {
+  max-height: 400px;  /* Adjust height as needed */
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #ddd;
+}
+
+/* Keep thead sticky */
+.trip-scroll-container .trip-data-table thead th {
+  /* position: sticky; */
+  top: 0;
+  background: #f9f9f9;
+  z-index: 2;
+  text-align: left;
+  padding: 8px;
+  border-bottom: 2px solid #ccc;
+}
+
+/* Optional: tighten table rows */
+.trip-scroll-container .trip-data-table td {
+  padding: 8px;
+  white-space: nowrap;
+  border-bottom: 1px solid #eee;
+}
+
+#fuel-filter-type {
+  width: 160px;
+  min-width: 140px;
+  max-width: 200px;
+  padding: 6px 10px;
+  font-size: 14px;
+  border: 1px solid #28a745;
+  border-radius: 4px;
+  background-color: white;
+  color: #333;
+}
+
+#fuel-date-range input[type="date"] {
+  width: 140px;
+  padding: 6px 10px;
+  font-size: 14px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+#fuel-date-range span {
+  font-weight: bold;
+}
+
+
+.closed-row {
+  background-color: #f5f5f5; /* Light grey background for closed rows */
+  color: #999;
+}
+.closed-row input {
+  background-color: #eee;
+  color: #999;
+}
+.btn-print {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 16px;
+  background-color: #f0ad4e; /* Optional: orange background */
+  color: white;
+  
+}
+
+.btn-print:hover {
+  background-color: #ec971f;
+}
+.btn,
+.btn-disabled,
+.btn-danger,
+.btn-edit {
+  all: unset;                /* 🔥 Resets ALL default styling */
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 100px;
+  height: 32px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-family: inherit;
+  text-align: center;
+  border-radius: 4px;
+  box-sizing: border-box;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.btn-edit {
+  background-color: #28a745;
+  color: white;
+}
+
+.btn-edit:hover {
+  background-color: #14d45a;
+}
+
+.btn-disabled {
+  background-color: #d0e7ff;
+  color: #fbfbfb;
+  border: 1px solid #bcdffb;
+  cursor: not-allowed;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.btn-danger {
+  background-color: #dc3545;
+  color: white;
+  transition: background-color 0.2s ease-in-out;
+}
+
+.btn-danger:hover {
+  background-color: #b02a37;
+}
+
+.table-scroll-wrapper {
+  max-height: 300px; 
+  overflow-x: auto;
+  overflow-y: auto; /* Only if you also want vertical scroll */
+  max-width: 100%;
+  border: 1px solid #ccc;
+}
+
+.readonly { background: #f6f7f9; }
+
+
+#close-error {
+  font-weight: bold;
+  color: red;
+}
+.btn-confirm-close {
+  background-color: #28a745;      /* Bootstrap green */
+  color: white;
+  border: none;
+  padding: 6px 12px;
+  font-size: 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s ease-in-out;
+}
+
+.btn-confirm-close:hover {
+  background-color: #218838;      /* Darker green on hover */
+}
+
+  /* Modal container */
+
+.modal {
+  display: none; /* Hidden by default */
+  position: fixed;
+  z-index: 9999; /* Make sure it's on top */
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: auto; /* Enable scroll if needed */
+  background-color: rgba(0, 0, 0, 0.6); /* Dark background overlay */
+}
+
+/* Modal content box */
+.modal-content {
+  background-color: white;
+  margin: 10% auto; /* Center vertically */
+  padding: 20px;
+  border: 1px solid #888;
+  width: 40%;
+  border-radius: 8px;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+}
+
+/* Close (×) button */
+.close {
+  float: right;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* TRIP DATA FORM STYLES */
+.alert {
+  padding: 10px;
+  border-radius: 4px;
+  margin: 10px 0;
+}
+.alert-success {
+  background-color: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
+}
+.alert-error, .alert-danger {
+  background-color: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+.modal {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
+}
+
+.modal-content {
+  background: white; padding: 20px; border-radius: 4px; position: relative;
+}
+
+.close {
+  position: absolute; top: 10px; right: 20px; font-size: 18px; cursor: pointer;
+}
+.trip-data-table td.narrow-col {
+  width: 80px;
+}
+
+.trip-data-table input[type="text"] {
+  width: 60px;
+}
+.unit-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.unit-form input[type="text"] {
+  width: 70px;
+  padding: 4px 6px;
+  font-size: 14px;
+}
+
+.unit-form button {
+  padding: 4px 10px;
+  font-size: 13px;
+  border: 1px solid #ccc;
+  background-color: #54c04c;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.2s ease;
+}
+
+.unit-form button:hover {
+  background-color: #e0e0e0;
+}
+
+.unit-form .closed-label {
+  font-weight: bold;
+  color: green;
+  margin-left: 6px;
+}
+
+.btn {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 4px;
+  margin-right: 4px;
+  cursor: pointer;
+}
+
+
+.btn-edit:hover {
+  background-color: #20e83a;
+}
+
+.btn-delete {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 16px;
+}
+
+.btn-delete:hover {
+  background-color: #b02a37;
+}
+
+#quickFilter {
+  padding: 6px 10px;
+  font-size: 14px;
+  border: 1px solid #28a745;
+  border-radius: 4px;
+  background-color: white;
+  color: #333;
+  margin-left: 10px;
+  cursor: pointer;
+}
+#quickFilter:focus {
+  outline: none;
+  border-color: #218838;
+}
+.table-controls-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-btn {
+  padding: 6px 10px;
+  background-color: #28a745;
+  color: white;
+  border: none;
+  border-radius: 4px;
+}
+
+.table-search-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  flex-grow: 1;
+}
+
+.pagination-controls {
+  
+  position: relative;
+  margin-top: 10px;
+  padding-right: 10px;
+}
+.pagination-buttons-wrapper {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  background-color: white;
+  padding: 4px;
+  z-index: 10;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.1);
+}
+.pagination-buttons button {
+  margin: 0 2px;
+  padding: 4px 8px;
+  border: 1px solid #ccc;
+  background-color: white;
+  border-radius: 4px;
+}
+
+.pagination-buttons button.active {
+  background-color: limegreen;
+  color: white;
+}
+
+.table-search-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+  margin-top: -2px;
+  padding-right: 10px;
+}
+
+#equipmentSearch {
+  padding: 6px 10px;
+  font-size: 14px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  width: 240px;
+}
+
+.time-subfield {
+  margin-top: 4px;
+  padding: 4px;
+  font-size: 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  width: 100%;
+}
+.equipment-flex-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.equipment-details-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  background-color: #f9f9f9;
+  padding: 6px 10px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+  min-height: 40px;
+}
+
+.equipment-details-inline span {
+  white-space: nowrap;
+}
+.form-scroll-wrapper {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.trip-data-form {
+  min-width: fit-content;
+}
+.horizontal-form-container {
+  display: flex;
+  gap: 4px;
+  padding: 10px;
+  flex-wrap: nowrap;
+  /* min-width: 1200px; */
+}
+.form-field {
+   display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  max-width: 140px;
+  flex: 1 1 auto;
+}
+.form-field label {
+  font-weight: bold;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.trip-data-form input,
+.trip-data-form select,
+.trip-data-form textarea {
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px; 
+  font-size: 13px
+}
+
+.form-row {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.company-submit-button {
+  background-color: #28a745;
+  color: white;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 6px;
+}
+.company-submit-button:hover {
+  background-color: #218838;
+}
+.field-error {
+  color: red;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.company-submit-button {
+  background-color: #28a745;
+  color: white;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 6px;
+  margin-top: auto;
+  min-width: 100px;
+}
+
+.form-button-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  margin-top: 8px;
+}
+
+.user-container {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.user-content {
+  flex: 1;
+  padding: 8px;
+  overflow-x: auto !important;
+  overflow-y: auto;
+  max-height: 100vh;
+}
+
+/* Table Styling */
+
+/* ==== Compact list-table (light) ==== */
+.trip-scroll-container { max-height: 540px; }
+
+.trip-data-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.trip-data-table thead th {
+  position: sticky; top: 0;
+  background: #fafafa;
+  font-weight: 600;
+  padding: 6px 8px;              /* tighter header */
+  border-bottom: 1px solid #ddd;
+  z-index: 2;
+}
+
+.trip-data-table td {
+  padding: 4px 8px;              /* tighter rows */
+  border-bottom: 1px solid #eee;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+/* subtle zebra to help scan many rows */
+.trip-data-table tbody tr:nth-child(odd)  { background:#fff; }
+.trip-data-table tbody tr:nth-child(even) { background:#fcfcfc; }
+
+/* make numeric columns easier to scan (optional) */
+.trip-data-table td:nth-last-child(5),
+.trip-data-table td:nth-last-child(4),
+.trip-data-table td:nth-last-child(3) { text-align:right; }
+
+/* actions: small, clean, like first screenshot */
+.table-actions { display:flex; align-items:center; gap:6px; }
+.btn-ghost {
+  display:inline-flex; align-items:center; justify-content:center;
+  height:26px; min-width:26px; padding:0 10px;
+  border:1px solid #d9d9d9; border-radius:6px;
+  background:#fff; color:#333; font-size:12px; cursor:pointer;
+}
+.btn-ghost:hover { background:#f5f5f5; }
+
+/* colored variants */
+.btn-edit   { background:#28a745; color:#fff; border-color:#28a745; }
+.btn-edit:hover { background:#1f8e3a; }
+
+.btn-delete { background:#fff; border-color:#f3c4c7; color:#c2272d; }
+.btn-delete:hover { background:#ffe9ea; }
+
+.btn-print  { background:#fff; border-color:#f8d9b2; color:#aa6a00; }
+.btn-print:hover { background:#fff4e3; }
+
+/* use icons-only on narrow screens */
+@media (max-width:1200px){
+  .btn-edit, .btn-delete, .btn-print { min-width:26px; padding:0; }
+}
+
+/* smaller inputs inside cells */
+.trip-data-table input[type="text"],
+.trip-data-table input[type="number"] {
+  height: 24px; padding: 2px 6px; font-size: 12.5px;
+}
+/* column dividers */
+.trip-data-table th,
+.trip-data-table td {
+  border-right: 1px solid #e5e5e5;
+}
+.trip-data-table th:first-child,
+.trip-data-table td:first-child {
+  border-left: 1px solid #e5e5e5;
+}
+
+/* optional: make header bottom match the grid */
+.trip-data-table thead th { border-bottom-color: #e5e5e5; }
+
+/* Input Form */
+.data-input-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  
+  margin: 4px 0 20px 0;
+  flex-wrap: wrap;
+}
+.data-input-selector:first-child {
+  margin-top: 0 !important;
+}
+.data-input-label {
+  font-weight: bold;
+  color: #111;
+}
+
+.data-input-dropdown {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid limegreen;
+  background-color: white;
+  color: limegreen;
+  font-size: 14px;
+  min-width: 220px;
+  box-shadow: 0 0 5px rgba(0, 255, 0, 0.3);
+}
+
+.data-input-dropdown:focus {
+  background-color: white;
+  outline: none;
+}
+
+/* Topbar Styling */
+.topbar-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: white;
+  padding: 12px 20px;
+  box-shadow: 0 2px 6px rgba(50, 205, 50, 0.2);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.topbar-left {
+  font-weight: bold;
+  color: #111;
+}
+
+.topbar-user-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background-color: white;
+  padding: 6px 12px;
+  border-radius: 8px;
+  box-shadow: 0 0 6px limegreen;
+  white-space: nowrap;
+}
+
+.user-icon {
+  font-size: 18px;
+  color: violet;
+}
+
+.username {
+  font-weight: bold;
+  color: black;
+}
+
+.logout-btn {
+  background-color: red;
+  color: white;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.logout-btn:hover {
+  background-color: darkred;
+}
+
+
+/* --- Make vertical column lines reach the sticky header --- */
+.trip-data-table th,
+.trip-data-table td { position: relative; border-right: 0; }   /* kill old borders */
+.trip-data-form .form-row { display:flex; gap:10px; }
+.trip-data-form .form-field { flex: 1 1 220px; } 
+.trip-data-table th::after,
+.trip-data-table td::after {
+  content: "";
+  position: absolute;
+  top: 0; right: 0; width: 1px; height: 100%;
+  background: #e5e5e5;         /* right edge line */
+}
+.trip-data-table th:first-child::before,
+.trip-data-table td:first-child::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; width: 1px; height: 100%;
+  background: #e5e5e5;         /* left edge line */
+}
+/* keep header’s bottom line same tone as the grid */
+.trip-data-table thead th { border-bottom: 1px solid #e5e5e5; }
+
+/* (optional but helps) give narrow/wide cols fixed widths */
+.trip-data-table th:nth-child(3),
+.trip-data-table td:nth-child(3) { width: 56px; }     /* Bno */
+.trip-data-table th:last-child,
+.trip-data-table td:last-child { width: 150px; }      /* Actions */
+
+/* scope to table so other buttons in the app keep their look */
+.trip-data-table .btn,
+.trip-data-table .btn-edit,
+.trip-data-table .btn-icon {
+  all: unset;                          /* reset just for table buttons */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+/* Edit = solid green, small */
+.trip-data-table .btn-edit {
+  background: #28a745;
+  color: #fff;
+  border: 1px solid #28a745;
+}
+.trip-data-table .btn-edit:hover { background: #1f8e3a; }
+
+/* icon-only ghost buttons */
+.trip-data-table .btn-icon {
+  width: 26px; min-width: 26px;
+  padding: 0;
+  border: 1px solid #d9d9d9;
+  background: #fff; color: #333;
+}
+.trip-data-table .btn-icon:hover { background: #f5f5f5; }
+
+/* print + delete accents */
+.trip-data-table .btn-print  { border-color: #f8d9b2; color: #aa6a00; }
+.trip-data-table .btn-delete { border-color: #f3c4c7; color: #c2272d; }
+
+.trip-data-table .table-actions { display: inline-flex; align-items: center; gap: 6px; }
+/* Make Tom Select take the full width like the other fields */
+#id_machine + .ts-wrapper { width: 100%; }
+#id_machine + .ts-wrapper .ts-control {
+  width: 100%;
+  min-height: 38px;          /* same “height” feel as your inputs */
+  padding: 6px 10px;
+  border: 1px solid #ccc;    /* match your form inputs */
+  border-radius: 6px;
+  background: #fff;
+}
+
+/* Optional: same font + spacing as other inputs */
+#id_machine + .ts-wrapper .ts-control input {
+  line-height: 24px;
+  height: 24px;
+}
+
+/* Show a taller dropdown (more items visible) */
+.form-scroll-wrapper,
+.trip-data-form,
+.trip-data-form .form-row,
+.trip-data-form .form-field {
+  position: relative;
+  overflow: visible;      /* prevent clipping */
+}
+
+/* Make each option comfortable but compact */
+#id_machine + .ts-wrapper .ts-dropdown .option {
+  padding: 6px 10px;
+  line-height: 1.25;
+}
+
+/* Keep placeholder "--------" styled like a normal item */
+#id_machine + .ts-wrapper .ts-dropdown .option[data-value=""] {
+  color: #666;
+}#id_machine + .ts-wrapper .ts-dropdown {
+  max-height: 380px;      /* show many items */
+  overflow-y: auto;
+  z-index: 9999;          /* float above the table */
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+/* put in your page css */
+.net-total-badge{
+  margin-left:8px;
+  color:#d00;
+  font-weight:700;
+}
+#trip-table.trip-data-table thead tr > th:nth-of-type(13),
+#trip-table.trip-data-table tbody tr > td:nth-of-type(13) {
+  text-align: center !important;
+}
+/* Base wrapper */
+/* —— Nice Select styles (same look as Equipment) —— */
+.nice-select{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  min-width: 220px;
+  padding: 0 38px 0 12px;             /* room for arrow */
+  border: 1px solid #cfd8dc;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.nice-select::after{
+  content: "";
+  position: absolute;
+  right: 10px; top: 50%;
+  width: 16px; height: 16px;
+  transform: translateY(-50%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath d='M7 10l5 5 5-5' fill='none' stroke='%2332CD32' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/16px 16px;
+  pointer-events: none;
+}
+.nice-select:hover{ border-color:#8bc34a; }
+.nice-select.is-open{
+  border-color:#32cd32;
+  box-shadow: 0 0 0 3px rgba(50,205,50,.15);
+}
+.nice-select__value{
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  width: 100%; pointer-events: none;
+}
+/* dropdown list */
+.nice-select__list{
+  position: absolute;
+  left: 0; top: calc(100% + 6px);
+  min-width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 6px 0;
+  display: none;
+  overflow: auto;
+  z-index: 2000;
+  box-shadow: 0 10px 30px rgba(0,0,0,.08);
+}
+.nice-select.is-open .nice-select__list{ display:block; }
+/* items */
+.nice-select__item{
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.2;
+  color: #0f172a;
+}
+.nice-select__item:hover,
+.nice-select__item.is-highlight{ background:#eaffea; color:#0a7a0a; }
+.nice-select__item.is-selected{ background:#d9f7d9; font-weight:600; color:#0a520a; }
+.nice-select__item.is-disabled{ opacity:.4; pointer-events:none; }
+
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+  window.MACHINE_START_FLOOR = (function(){try{return JSON.parse('{{ machine_start_floor|safe|escapejs }}')}catch(e){return {}}})();
+  window.TSI_META             = (function(){try{return JSON.parse('{{ tsi_meta|safe|escapejs }}')}catch(e){return {}}})();
+</script>
+
+
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.2/dist/js/tom-select.complete.min.js"></script>
+<script>
+  (async () => {
+  try {
+    // 1) get best ISO (sync, else async)
+    let iso = (typeof computeStartISOSync === 'function' && computeStartISOSync()) || '';
+    if (!/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) && typeof computeStartISOAsync === 'function') {
+      iso = await computeStartISOAsync() || iso;
+    }
+
+    // 2) if still only a date, give it a visible time so the TIME box shows something
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) iso += 'T00:00';
+
+    // 3) set the fields directly (hard fallback), without relying on any other helpers
+    const single = document.querySelector('input[name="trip_start_datetime"], #id_trip_start_datetime');
+    const dateEl = document.querySelector('input[name="trip_start_date"], #id_trip_start_date, input[name="trip_start_datetime_0"], #id_trip_start_datetime_0');
+    let   timeEl = document.querySelector('input[name="trip_start_time"], #id_trip_start_time, input[name="trip_start_datetime_1"], #id_trip_start_datetime_1');
+
+    // create a time input if split widgets have no time box
+    if (!single && dateEl && !timeEl) {
+      timeEl = document.createElement('input');
+      timeEl.type = 'time'; timeEl.name = 'trip_start_time'; timeEl.id = 'id_trip_start_time';
+      timeEl.placeholder = '--:--'; timeEl.className = dateEl.className;
+      dateEl.insertAdjacentElement('afterend', timeEl);
+    }
+
+    const iso16 = String(iso || '').slice(0,16).replace(' ','T');
+    if (!iso16) return;
+
+    const d = new Date(iso16 + ':00');
+
+    if (single && !single.value) {
+      if (single._flatpickr) single._flatpickr.setDate(d, false);
+      else single.value = iso16;
+      single.dispatchEvent(new Event('input', {bubbles:true}));
+      single.dispatchEvent(new Event('change', {bubbles:true}));
+    } else {
+      if (dateEl && !dateEl.value) {
+        dateEl.value = iso16.slice(0,10);
+        dateEl.dispatchEvent(new Event('input', {bubbles:true}));
+        dateEl.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+      if (timeEl && !timeEl.value) {
+        timeEl.value = iso16.slice(11,16);
+        timeEl.dispatchEvent(new Event('input', {bubbles:true}));
+        timeEl.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+    }
+
+    console.debug('[StartPrefill Fallback] applied:', iso16);
+  } catch (e) {
+    console.warn('StartPrefill fallback failed', e);
+  }
+})();
+function hasPaginatorOnPage() {
+  return !!document.querySelector('.pagination, #paginationButtons, .paginator, nav[aria-label*="pagination" i]');
+}
+  // Always global (TOP OF FILE, before any (function(){ ... }) blocks)
+window.EQUIP_INFO = window.EQUIP_INFO || (function () {
+  try { return JSON.parse('{{ equipment_info|escapejs }}'); } catch { return {}; }
+})();
+const EQUIP_INFO = window.EQUIP_INFO; // optional shorthand
+
+function redirectToForm(select) {
+  const selectedId = select.value;
+  const url = new URL(window.location.href);
+  url.searchParams.set("input_id", selectedId);
+  url.searchParams.set("company", "{{ selected_company_id }}");
+
+  
+    window.location.href = url.toString();
+  
+}
+
+
+
+
+document.addEventListener('DOMContentLoaded', function () {
+    const startDateInput = document.querySelector('input[name="trip_start_date"]');
+    const completeDateInput = document.querySelector('input[name="trip_complete_date"]');
+
+    if (startDateInput && completeDateInput) {
+        startDateInput.addEventListener('change', function () {
+            if (startDateInput.value) {
+                // Set min date on complete date field
+                completeDateInput.min = startDateInput.value;
+            }
+        });
+    }
+});
+document.addEventListener('DOMContentLoaded', function () {
+  const input = document.getElementById('equipmentSearch');
+  if (!input) return;
+
+  function go() {
+    const url = new URL(window.location.href);
+    const q = (input.value || '').trim();
+    if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
+    url.searchParams.set('page', 1);
+    window.location.href = url.toString();
+  }
+
+  // Enter to search
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); }});
+  // Search-as-you-type (debounced)
+  let t; input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(go, 350); });
+  // Clear (type="search" X)
+  input.addEventListener('search', go);
+});
+let currentPage = 1;
+let entriesPerPage = 10;
+
+function filterByDate() {
+  const start = document.getElementById("startDate").value;
+  const end = document.getElementById("endDate").value;
+  const url = new URL(window.location.href);
+  if (start) url.searchParams.set("start", start);
+  if (end) url.searchParams.set("end", end);
+  window.location.href = url.toString();
+}
+
+function ymd(d){
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  const input = document.getElementById('fuelEquipmentSearch');
+  if (!input) return;
+
+  function go() {
+    const url = new URL(window.location.href);
+    const v = (input.value || '').trim();
+    if (v) url.searchParams.set('fq', v); else url.searchParams.delete('fq');
+    url.searchParams.set('page', 1); // reset pagination on new search
+    window.location.href = url.toString();
+  }
+
+  // IME-friendly: don't trigger while composing characters
+  let composing = false;
+  input.addEventListener('compositionstart', () => { composing = true; });
+  input.addEventListener('compositionend',  () => { composing = false; go(); });
+
+  // 🔥 Live search on every keystroke (first letter included)
+  input.addEventListener('input', () => { if (!composing) go(); });
+
+  // Keep these for manual Enter / clear (×) support
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); }});
+  input.addEventListener('search', go);  // fires when clearing type="search"
+});
+
+
+// ===== TRIP quick filter: ?start= & ?end= =====
+function quickDateFilter(val){
+  const url = new URL(window.location.href);
+  const today = new Date();
+  let start=null, end=today;
+
+  if (val === '7days') {
+    start = new Date(today); start.setDate(today.getDate()-6);   // last 7 days incl. today
+  } else if (val === '1month') {
+    // previous calendar month
+    const firstPrev = new Date(today.getFullYear(), today.getMonth()-1, 1);
+    const lastPrev  = new Date(today.getFullYear(), today.getMonth(), 0); // day 0 = last day prev month
+    start = firstPrev; end = lastPrev;
+  } else if (val === '1year') {
+    start = new Date(today.getFullYear(), 0, 1);                  // Jan 1 -> today
+  } else { // 'all'
+    url.searchParams.delete('start'); url.searchParams.delete('end');
+    url.searchParams.delete('rstart'); url.searchParams.delete('rend');
+    url.searchParams.set('page', 1);
+    window.location.href = url.toString();
+    return;
+  }
+
+  url.searchParams.set('start', ymd(start));
+  url.searchParams.set('end',   ymd(end));
+  // clear refill params & reset page
+  url.searchParams.delete('rstart'); url.searchParams.delete('rend');
+  url.searchParams.set('page', 1);
+
+  window.location.href = url.toString();
+}
+function filterRefillByDate() {
+  const start = document.getElementById("refill-start").value;
+  const end   = document.getElementById("refill-end").value;
+  const url = new URL(window.location.href);
+
+  // ✅ use rstart / rend for refill
+  if (start) url.searchParams.set("rstart", start); else url.searchParams.delete("rstart");
+  if (end)   url.searchParams.set("rend",   end);   else url.searchParams.delete("rend");
+
+  // ✅ remove trip params
+  url.searchParams.delete("start");
+  url.searchParams.delete("end");
+
+  // ✅ reset pagination
+  url.searchParams.set("page", 1);
+
+  window.location.href = url.toString();
+}
+function quickRefillFilter(val){
+  const url = new URL(window.location.href);
+  const today = new Date();
+  let start=null, end=today;
+
+  if (val === "7days") {
+    start = new Date(today); start.setDate(today.getDate()-6);   // last 7 days incl. today
+  } else if (val === "1month") {
+    // previous calendar month
+    const firstPrev = new Date(today.getFullYear(), today.getMonth()-1, 1);
+    const lastPrev  = new Date(today.getFullYear(), today.getMonth(), 0);
+    start = firstPrev; end = lastPrev;
+  } else if (val === "1year") {
+    // this calendar year (YTD)
+    start = new Date(today.getFullYear(), 0, 1);
+  } else { // all time
+    url.searchParams.delete("rstart"); url.searchParams.delete("rend");
+    url.searchParams.delete("start");  url.searchParams.delete("end");
+    url.searchParams.set("page", 1);
+    window.location.href = url.toString();
+    return;
+  }
+
+  url.searchParams.set("rstart", ymd(start));
+  url.searchParams.set("rend",   ymd(end));
+
+  // make sure trip params are gone & reset page
+  url.searchParams.delete("start"); url.searchParams.delete("end");
+  url.searchParams.set("page", 1);
+
+  window.location.href = url.toString();
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const url = new URL(window.location.href);
+
+  // did we arrive with any date filters?
+  const hadFilters =
+    url.searchParams.has('start')  || url.searchParams.has('end') ||
+    url.searchParams.has('rstart') || url.searchParams.has('rend');
+
+  if (hadFilters) {
+    // remove them so a refresh loads unfiltered
+    url.searchParams.delete('start');
+    url.searchParams.delete('end');
+    url.searchParams.delete('rstart');
+    url.searchParams.delete('rend');
+    url.searchParams.delete('page');
+
+    // optional: visually reset quick-filter selects now
+    const q1 = document.getElementById('quickFilter');
+    const q2 = document.getElementById('refill-quick');
+    if (q1) q1.selectedIndex = 0;
+    if (q2) q2.selectedIndex = 0;
+
+    // update the address bar without reloading
+    history.replaceState(null, '', url.toString());
+  }
+});
+function renderTable() {
+  const rows = document.querySelectorAll(".trip-data-table tbody tr");
+  rows.forEach(r => r.style.display = "none");
+
+  const totalPages = Math.ceil(rows.length / entriesPerPage);
+  const startIdx = (currentPage - 1) * entriesPerPage;
+  const endIdx = startIdx + entriesPerPage;
+
+  rows.forEach((row, index) => {
+    if (index >= startIdx && index < endIdx) {
+      row.style.display = "";
+    }
+  });
+
+  renderPagination(totalPages);
+}
+
+function renderPagination(totalPages) {
+  const container = document.getElementById("paginationButtons");
+  container.innerHTML = "";
+
+  for (let i = 1; i <= totalPages; i++) {
+    const btn = document.createElement("button");
+    btn.textContent = i;
+    btn.className = i === currentPage ? "active" : "";
+    btn.onclick = () => {
+      currentPage = i;
+      renderTable();
+    };
+    container.appendChild(btn);
+  }
+}
+
+// --- helper: restrict a select to ACTIVE/INACTIVE (works for odo status too)
+function ensureTwoOptionStatusSelect(id, placeholderText) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+
+  const sel = document.createElement('select');
+  sel.id = el.id;
+  sel.name = el.name;
+  sel.className = el.className;
+
+  const ph = document.createElement('option');
+  ph.value = '';
+  ph.textContent = placeholderText || 'Select status';
+  ph.disabled = true;
+  sel.appendChild(ph);
+
+  ['ACTIVE','INACTIVE'].forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v; opt.textContent = v;
+    sel.appendChild(opt);
+  });
+
+  // carry over current value if valid
+  const cur = String(el.value || '').trim().toUpperCase();
+  sel.value = (cur === 'ACTIVE' || cur === 'INACTIVE') ? cur : '';
+  el.parentNode.replaceChild(sel, el);
+  return sel;
+}
+
+// ---------- TRIP DATA AUTO-FILL ----------
+document.addEventListener('DOMContentLoaded', () => {
+  const equipInfo     = window.EQUIP_INFO;
+  const machineSelect = document.getElementById('id_machine_name');
+  const driverNameEl  = document.getElementById('id_driver_name');
+  const driverMobEl   = document.getElementById('id_driver_mobile');
+
+  if (!machineSelect) return; // not on the trip form
+
+  // ensure the Odo select is the 2-option dropdown
+  ensureTwoOptionStatusSelect('id_odo_meter_status', 'Select status');
+
+  function applyFromEquipment(id) {
+    const info = (equipInfo && equipInfo[id]) || {};
+
+    // Odo meter status -> ACTIVE/INACTIVE only
+    const odoSel = document.getElementById('id_odo_meter_status');
+    if (odoSel) {
+      const v = String(info.meter_status || '').trim().toUpperCase();
+      odoSel.value = (v === 'ACTIVE' || v === 'INACTIVE') ? v : '';
+      if (!odoSel.value) odoSel.selectedIndex = 0; // show placeholder
+    }
+
+    // Driver fields
+    if (driverNameEl) driverNameEl.value = info.driver_name || '';
+    if (driverMobEl)  driverMobEl.value  = info.driver_contact || '';
+  }
+
+  machineSelect.addEventListener('change', () => applyFromEquipment(machineSelect.value));
+
+  // prefill if a machine is already selected (edit mode)
+  if (machineSelect.value) applyFromEquipment(machineSelect.value);
+});
+
+
+function ensureMeterStatusDropdown() {
+  let el = document.getElementById('id_meter_status') ||
+           document.getElementById('id_odo_meter_status');
+  if (!el) return;
+
+  const normalize = v => String(v || '').trim().toUpperCase();
+
+  function buildSelect(currentVal) {
+    const sel = document.createElement('select');
+    sel.id = el.id;
+    sel.name = el.name;
+    sel.className = el.className;
+
+    // placeholder
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = 'Select status';
+    ph.disabled = true;
+    ph.selected = true;
+    sel.appendChild(ph);
+
+    ['ACTIVE','INACTIVE'].forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v; opt.textContent = v;
+      sel.appendChild(opt);
+    });
+
+    const nv = normalize(currentVal);
+    if (nv === 'ACTIVE' || nv === 'INACTIVE') {
+      sel.value = nv;
+    } else {
+      sel.selectedIndex = 0;
+    }
+    return sel;
+  }
+
+  const current = el.value;
+  const sel = buildSelect(current);
+  el.parentNode.replaceChild(sel, el);
+}
+
+function ensureFuelTypeDropdown() {
+  const el = document.getElementById('id_fuel_type');
+  if (!el) return;
+
+  const allowed = ['PETROL','DIESEL','ELECTRIC','N-A','OTHER'];
+  const normalize = v => String(v || '').trim().toUpperCase();
+
+  function buildSelect(currentVal) {
+    const sel = document.createElement('select');
+    sel.id = el.id;
+    sel.name = el.name;
+    sel.className = el.className;
+
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = 'Select fuel type';
+    ph.disabled = true;
+    ph.selected = true;
+    sel.appendChild(ph);
+
+    allowed.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v; // visible label
+      sel.appendChild(opt);
+    });
+
+    const nv = normalize(currentVal);
+    if (allowed.includes(nv)) {
+      sel.value = nv;
+    } else {
+      sel.selectedIndex = 0;
+    }
+    return sel;
+  }
+
+  const current = el.value;
+  const sel = buildSelect(current);
+  el.parentNode.replaceChild(sel, el);
+}
+
+// on load: normalize the field
+document.addEventListener('DOMContentLoaded', () => {
+  ensureMeterStatusDropdown();
+  ensureFuelTypeDropdown();
+});
+
+
+const equipmentInfo = window.EQUIP_INFO;
+const machineSelect = document.getElementById("id_machine_name");
+const handlerInput = document.getElementById("id_truck_handler_name");
+const driverInput = document.getElementById("id_driver_name");
+const driverContactInput = document.getElementById("id_driver_mobile");
+
+
+if (machineSelect) {
+  machineSelect.addEventListener("change", () => {
+    const selectedId = machineSelect.value;
+    const info = equipmentInfo[selectedId];
+    ensureMeterStatusDropdown();
+    ensureFuelTypeDropdown();
+    const meterSel = document.getElementById("id_meter_status");
+    const fuelSel  = document.getElementById('id_fuel_type');
+    
+    if (info) {
+      if (handlerInput) handlerInput.value = info.handler_name || '';
+      if (driverInput) driverInput.value = info.driver_name || '';
+      
+      if (meterSel) {
+      const v = String(info.meter_status || '').trim().toUpperCase();
+      if (v === 'ACTIVE' || v === 'INACTIVE') meterSel.value = v;
+      else meterSel.selectedIndex = 0;
+    }
+      if (driverContactInput) driverContactInput.value = info.driver_contact || '';
+      
+      if (fuelSel) {
+      const allowed = ['PETROL','DIESEL','ELECTRIC','N-A','OTHER'];
+      const ft = String(info.fuel_type || '').trim().toUpperCase();
+      fuelSel.value = allowed.includes(ft) ? ft : '';
+      if (!allowed.includes(ft)) fuelSel.selectedIndex = 0;
+    }
+    } else {
+      if (handlerInput) handlerInput.value = '';
+      if (driverInput) driverInput.value = '';      
+      if (driverContactInput) driverContactInput.value = '';
+      if (meterSel) meterSel.value = ''; 
+    }
+  });
+ 
+
+}
+  function openCloseModal(entryId) {
+  // Set the hidden entry ID
+  document.getElementById('closeEntryId').value = entryId;
+
+  // Show the modal
+  document.getElementById('closeModal').style.display = 'block';
+
+  // Reset the close date field
+  const dateInput = document.querySelector('#closeModal input[name="close_date"]');
+  if (dateInput) {
+    dateInput.value = '';  // clear previously selected date
+  }
+
+  // Clear any previous error messages
+  const errorDiv = document.getElementById('close-error');
+  if (errorDiv) {
+    errorDiv.textContent = '';
+  }
+}
+function closeModal() {
+  document.getElementById('closeModal').style.display = 'none';
+}
+function validateBeforeClose() {
+  const entryId = document.getElementById('closeEntryId').value;
+  const errorDiv = document.getElementById('close-error');
+  const remarkSel = document.getElementById('close_remark');
+  errorDiv.textContent = '';
+
+  const targetRow = document.querySelector(`tr[data-entry-id="${entryId}"]`);
+  if (!targetRow) {
+    errorDiv.textContent = "Cannot locate the entry row for this voucher.";
+    return false;
+  }
+
+  const unitInput = targetRow.querySelector('input[name="unit"]');
+  const readingInput = targetRow.querySelector('input[name="current_reading"]');
+
+  if (!unitInput || !readingInput || !unitInput.value.trim() || !readingInput.value.trim()) {
+    errorDiv.textContent = "Cannot close: 'Unit' and 'Current Reading' must be filled.";
+    return false;
+  }
+  if (!remarkSel.value) {
+    errorDiv.textContent = "Please select a remark.";
+    remarkSel.focus();
+    return false;
+  }
+
+  return true;
+}
+
+
+document.addEventListener('DOMContentLoaded', function () {
+  const btn = document.getElementById('download-excel');
+  if (!btn) return;                // ← prevents crash on fuel view
+  btn.addEventListener('click', function () {
+    const table = document.getElementById('trip-table');
+    if (!table) { alert('Table not found!'); return; }
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.table_to_sheet(table, {raw: true});
+    XLSX.utils.book_append_sheet(wb, ws, 'Trip Data');
+    XLSX.writeFile(wb, 'trip_data.xlsx');
+  });
+});
+
+
+function toggleFuelDateFilter() {
+  const filterType = document.getElementById("fuel-filter-type").value;
+  const dateRangeDiv = document.getElementById("fuel-date-range");
+
+  // Show date fields only if "By Date" is selected
+  if (filterType === "date") {
+    dateRangeDiv.style.display = "flex";
+  } else {
+    dateRangeDiv.style.display = "none";
+  }
+}
+
+function applyFuelFilter() {
+  const filterType = document.getElementById("fuel-filter-type").value;
+
+  let url = new URL(window.location.href);
+  let params = url.searchParams;
+
+  // Remove existing filter params
+  params.delete("filter");
+  params.delete("start_date");
+  params.delete("end_date");
+
+  // Add new filters
+  if (filterType === "date") {
+    const startDate = document.getElementById("fuel-start-date").value;
+    const endDate = document.getElementById("fuel-end-date").value;
+
+    if (startDate && endDate) {
+      params.set("filter", "date");
+      params.set("start_date", startDate);
+      params.set("end_date", endDate);
+    } else {
+      alert("Please select both start and end date.");
+      return;
+    }
+
+  } else if (filterType === "open") {
+    params.set("filter", "open");
+  } else if (filterType === "closed") {
+    params.set("filter", "closed");
+  } else {
+    params.set("filter", "none");
+  }
+
+  // Reload the page with new params
+  window.location.href = url.pathname + "?" + params.toString();
+}
+
+
+document.addEventListener("DOMContentLoaded", function () {
+  if (document.getElementById("fuel-filter-type").value === "date") {
+    document.getElementById("fuel-date-range").style.display = "flex";
+  }
+});
+
+document.addEventListener('DOMContentLoaded', function () {
+  const downloadBtn = document.getElementById('download-fuel-excel');
+
+  if (downloadBtn) {
+    downloadBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+
+      const table = document.getElementById('fuel-table');
+      if (!table) {
+        alert("Fuel table not found!");
+        return;
+      }
+
+      try {
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.table_to_sheet(table, { raw: true });
+
+        XLSX.utils.book_append_sheet(wb, ws, 'Fuel Vouchers');
+        XLSX.writeFile(wb, 'fuel_vouchers.xlsx');
+
+      } catch (err) {
+        console.error("Excel export failed:", err);
+        alert("Failed to export. Check console for errors.");
+      }
+    });
+  }
+});
+function downloadFuelExcel(event) {
+  event.preventDefault(); // <-- this is the critical line
+
+  const table = document.getElementById('fuel-table');
+  if (!table) {
+    alert("Table not found!");
+    return;
+  }
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.table_to_sheet(table, { raw: true });
+
+  XLSX.utils.book_append_sheet(wb, ws, 'Fuel Vouchers');
+  XLSX.writeFile(wb, 'fuel_vouchers.xlsx');
+}
+
+
+function updatePageSize() {
+  const pageSize = document.getElementById('page-size').value;
+  const url = new URL(window.location.href);
+  url.searchParams.set('page_size', pageSize);
+  url.searchParams.set('page', 1); // Reset to first page
+  window.location.href = url.toString(); // ✅ Reloads the page
+}
+
+function updateTripPageSize() {
+  const pageSize = document.getElementById('trip-page-size').value;
+  const url = new URL(window.location.href);
+  url.searchParams.set('page_size', pageSize);
+  url.searchParams.set('page', 1); // Reset to first page
+  window.location.href = url.toString();
+}
+
+
+function updateRefillPageSize() {
+  const pageSize = document.getElementById('refill-page-size').value;
+  const url = new URL(window.location.href);
+  url.searchParams.set('page_size', pageSize);
+  url.searchParams.set('page', 1);
+  window.location.href = url.toString();
+}
+
+// search by Pump Name (client-side)
+document.addEventListener('DOMContentLoaded', function () {
+  const input = document.getElementById('refillSearch');
+  if (!input) return;
+  input.addEventListener('input', function () {
+    const filter = input.value.toLowerCase();
+    const rows = document.querySelectorAll('#refill-table tbody tr');
+    rows.forEach(row => {
+      // columns: Dated(1), Supplier(2), Pump Name(3)
+      const cell = row.querySelector('td:nth-child(3)');
+      const text = cell ? cell.textContent.toLowerCase() : '';
+      row.style.display = text.includes(filter) ? '' : 'none';
+    });
+  });
+});
+
+// excel export (uses your already-loaded xlsx lib)
+document.addEventListener('DOMContentLoaded', function () {
+  const btn = document.getElementById('download-refill-excel');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    const table = document.getElementById('refill-table');
+    if (!table) { alert('Table not found!'); return; }
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.table_to_sheet(table, {raw: true});
+    XLSX.utils.book_append_sheet(wb, ws, 'Refill');
+    XLSX.writeFile(wb, 'refill_pump_station.xlsx');
+  });
+});
+
+
+// Trip Sheet Issue helpers
+function tsiEnsureOdoDropdown() {
+  const el = document.getElementById('{{ tsi_form.odo_meter_status.id_for_label|default:"id_odo_meter_status" }}') || document.getElementById('id_odo_meter_status');
+  if (!el) return;
+  const allowed = ['ACTIVE','INACTIVE'];
+  if (el.tagName.toLowerCase() !== 'select') return; // rendered by Django as select
+  // nothing else to do; choices already in form
+}
+
+function tsiApplyFromEquipment(selectEl) {
+  const equipmentId = selectEl.value;
+  const driverEl = document.getElementById('{{ tsi_form.driver_name.id_for_label|default:"id_driver_name" }}') || document.getElementById('id_driver_name');
+  const driverMobileEl = document.getElementById('{{ tsi_form.driver_mobile.id_for_label|default:"id_driver_mobile" }}') || document.getElementById('id_driver_mobile');  // ← NEW
+  const odoEl = document.getElementById('{{ tsi_form.odo_meter_status.id_for_label|default:"id_odo_meter_status" }}') || document.getElementById('id_odo_meter_status');
+
+  // 1) quick fill from preloaded equipment_info
+  const equipInfo = JSON.parse('{{ equipment_info|escapejs }}');
+  const info = equipInfo[equipmentId] || {};
+  if (driverEl) driverEl.value = info.driver_name || '';
+   if (driverMobileEl) driverMobileEl.value = info.driver_contact || '';
+  if (odoEl) {
+    const v = String(info.meter_status || '').trim().toUpperCase();
+    odoEl.value = (v === 'ACTIVE' || v === 'INACTIVE') ? v : '';
+  }
+
+  // 2) details card via API
+  const box = document.getElementById('tsi-equipment-details');
+  if (!equipmentId) { box.innerHTML = ''; return; }
+  box.textContent = 'Loading equipment…';
+  fetch(`/api/equipment/${equipmentId}/`)
+    .then(r => r.json())
+    .then(data => {
+      const dash = v => (v === null || v === undefined || v === '') ? '—' : String(v);
+      box.innerHTML = `
+        <span><strong>Branch:</strong> ${dash(data.branch_name)}</span>
+        <span><strong>Type:</strong> ${dash(data.type)}</span>
+        <span><strong>Insurance Renewal:</strong> ${dash(data.insurance_renewal_date)}</span>
+        <span><strong>Avg. Mileage:</strong> ${dash(data.avg_mileage)}</span>
+      `;
+    })
+    .catch(() => { box.textContent = 'Error loading equipment data.'; });
+}
+// Legacy inline hook: keep old templates happy
+if (!window.equipmentDetails) {
+  window.equipmentDetails = function (sel) {
+    try {
+      const el = sel ||
+        document.getElementById('id_machine_name') ||
+        document.getElementById('id_machine');
+      if (el) tsiApplyFromEquipment(el);
+    } catch {}
+  };
+}
+
+// prefill when editing
+document.addEventListener('DOMContentLoaded', function () {
+  tsiEnsureOdoDropdown();
+  const sel = document.getElementById('tsi_machine') || document.getElementById('id_machine');
+  if (sel && sel.value) tsiApplyFromEquipment(sel);
+});
+
+// pagination helper
+function updateTsiPageSize() {
+  const pageSize = document.getElementById('tsi-page-size').value;
+  const url = new URL(window.location.href);
+  url.searchParams.set('page_size', pageSize);
+  url.searchParams.set('page', 1);
+  window.location.href = url.toString();
+}
+document.addEventListener('DOMContentLoaded', function () {
+  const tsiSelect = document.getElementById('id_tsi');
+  if (!tsiSelect) return;
+
+  // 1) get meta safely (must include yard_id & machine_id from the view)
+  const meta = (() => { try { return JSON.parse('{{ tsi_meta|default:"{}"|escapejs }}'); } catch { return {}; } })();
+  window.TSI_META = meta;
+
+  // 2) resolve company id robustly
+  const companyId =
+    (document.getElementById('selected-company-id') && document.getElementById('selected-company-id').value) ||
+    "{{ selected_company_id|default:'' }}";
+
+  // 3) your AJAX endpoint
+  const urlBase = "{% url 'ajax_machines_for_yard' %}";
+
+  // Helpers
+  function mirrorIfDisabled(el){
+    if (!el || !el.form) return;
+    if (!el.disabled && !el.readOnly) {
+      const old = el.form.querySelector(`input[type="hidden"][data-mirror="${el.id}"]`);
+      if (old) old.remove();
+      return;
+    }
+    let h = el.form.querySelector(`input[type="hidden"][data-mirror="${el.id}"]`);
+    if (!h){
+      h = document.createElement('input');
+      h.type = 'hidden';
+      h.name = el.name;
+      h.dataset.mirror = el.id;
+      el.form.appendChild(h);
+    }
+    h.value = el.value || '';
+  }
+
+  async function loadMachinesFor(yardValue){
+    const machineSel = document.getElementById('id_machine_name');
+    if (!machineSel) return;
+    machineSel.innerHTML = '<option value="">---------</option>';
+    if (!yardValue) return;
+
+    const qs = `yard=${encodeURIComponent(yardValue)}&company=${encodeURIComponent(companyId || '')}`;
+    let html = '';
+    try {
+      html = await fetch(`${urlBase}?${qs}`, { credentials: 'same-origin' }).then(r => r.text());
+    } catch (_) {}
+    if (!html) return;
+
+    machineSel.innerHTML = html;
+    machineSel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  async function waitForOption(selectEl, value, attempts = 30, delayMs = 100){
+    for (let i = 0; i < attempts; i++) {
+      if ([...selectEl.options].some(o => o.value == String(value))) return true;
+      await new Promise(r => setTimeout(r, delayMs));
+    }
+    return false;
+  }
+
+  async function setYardThenMachine({ yard_id, yard_name, machine_id }) {
+    const yardSel    = document.getElementById('id_yard') || document.getElementById('id_yard_name');
+    const machineSel = document.getElementById('id_machine_name');
+    if (!yardSel || !machineSel) return;
+
+    // --- choose yard
+    let yardValueToUse = '';
+    if (yard_id && [...yardSel.options].some(o => o.value == String(yard_id))) {
+      yardSel.value = String(yard_id);
+      yardValueToUse = yardSel.value;
+    } else if (yard_name) {
+      const yn = String(yard_name).trim().toLowerCase();
+      const match = [...yardSel.options].find(o => (o.textContent || '').trim().toLowerCase() === yn);
+      if (match) { yardSel.value = match.value; yardValueToUse = yardSel.value; }
+    }
+
+    // reflect yard if disabled
+    yardSel.dispatchEvent(new Event('change', { bubbles: true }));
+    mirrorIfDisabled(yardSel);
+
+    // --- fetch machines for this yard, then select machine
+    await loadMachinesFor(yardValueToUse);
+
+    if (machine_id) {
+      const ok = await waitForOption(machineSel, machine_id); // ← wait until AJAX filled
+      if (ok) {
+        machineSel.value = String(machine_id);
+        machineSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    mirrorIfDisabled(machineSel);
+  }
+
+  async function applyTSI(id) {
+    const m = meta[id];
+    if (!m) return;
+
+    const dateEl = document.querySelector('#trip-form input[name="dated"]');
+    if (dateEl && m.dated) dateEl.value = m.dated;
+
+    // ✅ yard first, then machine (with real await)
+    await setYardThenMachine({ yard_id: m.yard_id, yard_name: m.yard_name, machine_id: m.machine_id });
+
+    // driver, mobile, odo
+    const dn = document.getElementById('id_driver_name');
+    const dm = document.getElementById('id_driver_mobile');
+    if (dn) dn.value = m.driver_name || '';
+    if (dm) dm.value = m.driver_mobile || '';
+
+    const odo = document.getElementById('id_odo_meter_status');
+    if (odo && (m.odo_meter_status === 'ACTIVE' || m.odo_meter_status === 'INACTIVE')) {
+      odo.value = m.odo_meter_status;
+      odo.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    // keep mirrors in sync
+    ['id_tsi','id_machine_name','id_odo_meter_status'].forEach(id2 => mirrorIfDisabled(document.getElementById(id2)));
+  }
+
+  tsiSelect.addEventListener('change', e => { applyTSI(e.target.value); });
+  if (window.__forceTripStartPrefill) setTimeout(window.__forceTripStartPrefill, 0);
+});
+
+window.mirrorDisabled = function(id){
+  const el = document.getElementById(id);
+  if (!el || !el.form) return;
+
+  // only mirror when disabled or readonly
+  if (!el.disabled && !el.readOnly) {
+    const old = el.form.querySelector(`input[type="hidden"][data-mirror="${id}"]`);
+    if (old) old.remove();
+    return;
+  }
+
+  let h = el.form.querySelector(`input[type="hidden"][data-mirror="${id}"]`);
+  if (!h){
+    h = document.createElement('input');
+    h.type = 'hidden';
+    h.dataset.mirror = id;
+    h.name = el.name;
+    el.form.appendChild(h);
+  }
+  h.value = el.value || '';
+  el.addEventListener('change', () => { h.value = el.value || ''; });
+};
+window.dropMirror = function(id){
+  const form = document.getElementById('trip-form');
+  if (!form) return;
+  const h = form.querySelector(`input[type="hidden"][data-mirror="${id}"]`);
+  if (h) h.remove();
+};
+
+
+
+(function () {
+  const pill = document.getElementById('equip-pill');
+  const machineSel = document.getElementById('id_machine_name'); // fuel voucher select
+
+  if (!pill || !machineSel) return;
+
+  const dash = v => (v === null || v === undefined || v === '') ? '—' : String(v);
+
+  function renderFrom(data){
+    pill.innerHTML = `
+      <span><strong>Branch:</strong> ${dash(data.branch_name)}</span>
+      <span><strong>Type:</strong> ${dash(data.type)}</span>
+      <span><strong>Other Ref:</strong> ${dash(data.other_reference)}</span>
+      <span><strong>Licence Renewal:</strong> ${dash(data.licence_renewal_date)}</span>
+      <span><strong>Avg. Mileage:</strong> ${dash(data.avg_mileage)}</span>
+      <span><strong>Handler:</strong> ${dash(data.handler_name)}</span>
+    `;
+    pill.style.display = 'flex';
+  }
+
+  function clearPill(){
+    pill.style.display = 'none';
+    pill.innerHTML = '';
+  }
+
+  async function loadEquipment(equipId){
+    if (!equipId) { clearPill(); return; }
+    pill.style.display = 'flex';
+    pill.textContent = 'Loading equipment…';
+    try{
+      const res = await fetch(`/api/equipment/${equipId}/`, { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!data || data.error) { clearPill(); return; }
+      renderFrom(data);
+    }catch(e){
+      console.error('equip pill fetch failed:', e);
+      clearPill();
+    }
+  }
+
+  machineSel.addEventListener('change', e => loadEquipment(e.target.value));
+
+  // Show immediately in edit mode if a machine is already selected
+  if (machineSel.value) loadEquipment(machineSel.value);
+  ['id_tsi','id_machine_name','id_odo_meter_status'].forEach(mirrorDisabled);
+})();
+
+
+(function () {
+  const form           = document.getElementById('trip-form');
+  async function fetchLatestCloseOrOpening(mid){
+  if (!mid) return null;
+  try {
+    const r = await fetch(`/api/equipment/${encodeURIComponent(mid)}/`, { credentials:'same-origin' });
+    if (!r.ok) return null;
+    const d = await r.json();
+
+    const val = [
+      d.latest_closing_reading, d.latest_close,               // prefer DB latest close
+      d.opening_reading, d.opening_odo, d.opening_km, d.opening_odometer // fallback
+    ].find(v => v != null && String(v).trim() !== '');
+    return val == null ? null : String(val).replace(/[, ]+/g,'');
+  } catch { return null; }
+}
+function getMachineStartFloor() {
+  const mid = getSelectedMachineId?.() || '';
+  const iso = (mid && window.MACHINE_START_FLOOR && window.MACHINE_START_FLOOR[mid]) || '';
+  return (iso || '').slice(0,16);
+}
+async function fillRow0LastReadingFromEquipment() {
+  const row0 = row2Container?.querySelector('.trip-row2');
+  const lastEl = row0?.querySelector('[name="last_reading"]');
+  if (!row0 || !lastEl) return;
+
+  // If odometer is INACTIVE → user editable
+  if (!isOdoActive()) {
+    lastEl.readOnly = false;
+    lastEl.classList.remove('readonly');
+    bindNetKmAuto(row0); recalcRowNetKm(row0);
+    return;
+  }
+
+  const mid = getSelectedMachineId?.() || '';
+  if (!mid) {
+    lastEl.readOnly = false;
+    lastEl.classList.remove('readonly');
+    lastEl.value = '';
+    bindNetKmAuto(row0); recalcRowNetKm(row0);
+    return;
+  }
+
+  // 1) Prefer EQUIP_INFO.latest_closing_reading if present
+  const info   = (EQUIP_INFO && EQUIP_INFO[String(mid)]) || {};
+  let opening  = (info.latest_closing_reading ?? info.latest_close ?? null);
+
+  // 2) Else fetch from DB (latest close, else opening_* on the equipment)
+  if (opening == null || String(opening).trim() === '') {
+    opening = await fetchLatestCloseOrOpening(mid);
+  }
+
+  if (opening != null && String(opening).trim() !== '') {
+    lastEl.value = String(opening).replace(/[, ]+/g,'');
+    lastEl.readOnly = true;
+    lastEl.classList.add('readonly');
+  } else {
+    // nothing known; allow manual entry
+    lastEl.readOnly = false;
+    lastEl.classList.remove('readonly');
+  }
+
+  bindNetKmAuto(row0);
+  recalcRowNetKm(row0);
+}
+
+ if (!form) {
+  // defer wiring until the DOM is ready
+  document.addEventListener('DOMContentLoaded', () => {
+    // run the minimal boot so fields can fill on load
+    try {
+      wireAllDateMins?.();
+      fillRow0LastReadingFromEquipment?.();
+      reapplyOdoStatusToAllRows?.();
+      updatePlusVisibility?.();
+      if (window.__forceTripStartPrefill) window.__forceTripStartPrefill();
+    } catch (e) { console.warn('deferred trip boot failed:', e); }
+  });
+}
+
+  // === Opening reading -> Row #0 "last_reading" (LOCK field) ==============
+
+form.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!t) return;
+  if (t.id === 'id_odo_meter_status' || t.id === 'id_odometer_status' ||
+      t.name === 'odo_meter_status'   || t.name === 'odometer_status') {
+    reapplyOdoStatusToAllRows();
+  }
+});
+// Reuse your normalizeMachineLabel()
+// === NEW: grab latest Closing reading for a machine from the visible trip table
+// STRICT: pick the numeric MAX of "Closing Reading" for the given machine
+function latestClosingReadingFromTable(machineLabel){
+  const table = document.getElementById('trip-table');
+  if (!table || !machineLabel) return '';
+
+  const ths = Array.from(table.querySelectorAll('thead th'));
+  const norm = s => (s || '').trim().toLowerCase();
+
+  const idxName = ths.findIndex(th => {
+    const t = norm(th.textContent);
+    return t === 'machine name' || t === 'equipment' || /machine/i.test(t);
+  });
+  const idxClosing = ths.findIndex(th => norm(th.textContent) === 'closing reading');
+
+  if (idxName < 0 || idxClosing < 0) return '';
+
+  const wantedKey = canonMachineKey(machineLabel);
+
+  let bestNum = null;
+  let bestIdx = -1;
+
+  const rows = Array.from(table.querySelectorAll('tbody tr'));
+  rows.forEach((tr, i) => {
+    const nameCell = tr.children[idxName];
+    if (!nameCell) return;
+
+    const labelKey = canonMachineKey(nameCell.textContent || '');
+    if (!keysMatch(labelKey, wantedKey)) return;
+
+    const raw = (tr.children[idxClosing]?.textContent || '').trim();
+    const num = parseFloat(raw.replace(/[^\d.]/g, ''));
+    if (!Number.isFinite(num)) return;
+
+    if (bestNum === null || num > bestNum || (num === bestNum && i > bestIdx)) {
+      bestNum = num;
+      bestIdx = i;
+    }
+  });
+
+  return bestNum === null ? '' : String(bestNum);
+}
+
+// ↓ fetch opening/last-known reading for a machine from Equipment API
+async function fetchEquipmentOpening(mid){
+  if (!mid) return null;
+  try {
+    const r = await fetch(`/api/equipment/${encodeURIComponent(mid)}/`, { credentials:'same-origin' });
+    if (r.ok) {
+      const d = await r.json();
+      let cand = [
+        d.latest_closing_reading, d.latest_close,              // preferred
+        d.opening_reading, d.opening_odo, d.opening_km, d.opening_odometer
+      ].find(v => v != null && String(v).trim() !== '');
+      if (cand != null) return String(cand).replace(/[, ]+/g,'');
+    }
+  } catch {}
+
+  // 2) Visible table (same page) quick win
+  try {
+    const sel = document.getElementById('id_machine_name') || document.getElementById('id_machine');
+    const label = sel?.options?.[sel.selectedIndex]?.textContent || '';
+    const onPage = latestClosingReadingFromTable(label);
+    if (onPage) return onPage.replace(/[, ]+/g,'');
+  } catch {}
+
+  // 3) FINAL: crawl all paginated pages to get MAX Closing Reading
+  try {
+    const key = window.getSelectedMachineKey?.() || '';
+    if (key) {
+      const res = await scanTripArchiveForKey(key, 30);
+      if (res.latestClosingReading != null) return String(res.latestClosingReading);
+    }
+  } catch {}
+
+  return null;
+}
+
+async function fillRow0LastReadingFromEquipment1() {
+  const row0 = row2Container?.querySelector('.trip-row2');
+  if (!row0) return;
+  const lastEl = row0.querySelector('[name="last_reading"]');
+  if (!lastEl) return;
+
+  // If odometer is not ACTIVE → leave editable
+  if (!isOdoActive()) {
+    lastEl.readOnly = false;
+    lastEl.classList.remove('readonly');
+    bindNetKmAuto(row0);
+    recalcRowNetKm(row0);
+    return;
+  }
+
+  const mid = getSelectedMachineId?.() || '';
+  if (!mid) {
+    lastEl.readOnly = false;
+    lastEl.classList.remove('readonly');
+    lastEl.value = '';
+    bindNetKmAuto(row0); recalcRowNetKm(row0);
+    return;
+  }
+
+  // 1) prefer latest closing from preloaded EQUIP_INFO
+  const info = (EQUIP_INFO && EQUIP_INFO[String(mid)]) || {};
+  let opening =
+    (info.latest_closing_reading ?? info.latest_close ?? null);
+
+  // 2) else, use opening from EQUIP_INFO
+  if (opening == null || String(opening).trim() === '')
+    opening = (info.opening_reading ?? info.opening_odo ?? info.opening_km ?? info.opening_odometer ?? null);
+
+  // 3) else, final attempt via API (returns latest close OR opening)
+  if (opening == null || String(opening).trim() === '')
+    opening = await fetchEquipmentOpening(mid);
+
+  if (opening != null && String(opening).trim() !== '') {
+    lastEl.value = String(opening).replace(/[, ]+/g,'');
+    lastEl.readOnly = true;
+    lastEl.classList.add('readonly');
+  } else {
+    lastEl.readOnly = false;
+    lastEl.classList.remove('readonly');
+  }
+  bindNetKmAuto(row0);
+  recalcRowNetKm(row0);
+}
+
+
+// =======================================================================
+
+  const tsi            = document.getElementById('id_tsi');                // B.No. select
+  const addBtn         = document.getElementById('add-trip-segment');      // the green +
+  const _containers = document.querySelectorAll('#trip-row2-container');
+const row2Container = _containers[_containers.length - 1] || null;   // holds all segments
+if (!window.updatePlusVisibility) window.updatePlusVisibility = function(){};
+const isEditing = !!document.querySelector('input[name="entry_id"]'); // editing form?
+const pad = n => String(n).padStart(2,'0');
+const isoFromDate = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const toDate = iso => iso ? new Date(iso.length === 16 ? iso + ':00' : iso) : null;
+const sameDay = (a,b) => a && b && a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+function addMinutes(d, mins){ const x = new Date(d); x.setMinutes(x.getMinutes() + (mins||0)); return x; }
+// --- Normalizes "YYYY-MM-DD HH:MM" → "YYYY-MM-DDTHH:MM" and adds time for date-only
+function normalizeISO(x) {
+  if (!x) return "";
+  let s = String(x).trim();
+  // "YYYY-MM-DD HH:MM" -> "YYYY-MM-DDTHH:MM"
+  if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(s)) s = s.replace(/\s+/, "T");
+  // date-only -> add zero time
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) s += "T00:00";
+  const m = s.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
+  return m ? m[1] : "";
+}
+// Async fallback: get latest complete datetime for a machine id
+// after normalizeISO()
+async function fetchLatestCompleteISO(mid){
+  if (!mid) return '';
+  const cacheKey = `lastComplete:${mid}`;
+  const cached = sessionStorage.getItem(cacheKey);
+  if (cached) return cached;
+
+  try {
+    // 1) equipment root
+    let r = await fetch(`/api/equipment/${encodeURIComponent(mid)}/`, { credentials:'same-origin' });
+    if (r.ok) {
+      const j = await r.json();
+      const iso = normalizeISO(
+        j.latest_complete_iso ||
+        j.latest_complete_datetime ||
+        j.last_trip_complete ||
+        j.last_complete ||
+        j.latest_complete ||
+        j.complete || j.iso || ''
+      );
+      if (iso) { sessionStorage.setItem(cacheKey, iso); return iso; }
+    }
+
+    // 2) sub-route
+    r = await fetch(`/api/equipment/${encodeURIComponent(mid)}/last_complete/`, { credentials:'same-origin' });
+    if (r.ok) {
+      const j2 = await r.json();
+      const iso2 = normalizeISO(
+        j2.latest_complete_iso ||
+        j2.latest_complete_datetime ||
+        j2.last_trip_complete ||
+        j2.last_complete ||
+        j2.latest_complete ||
+        j2.complete || j2.iso || ''
+      );
+      if (iso2) { sessionStorage.setItem(cacheKey, iso2); return iso2; }
+    }
+
+    // 3) FINAL: crawl paginated table (all pages) by machine key
+    const key = window.getSelectedMachineKey?.() || '';
+    if (key) {
+      const res = await scanTripArchiveForKey(key, 30);
+      if (res.latestCompleteISO) {
+        sessionStorage.setItem(cacheKey, res.latestCompleteISO);
+        return res.latestCompleteISO;
+      }
+    }
+  } catch {}
+  return '';
+}
+
+
+async function fetchLatestCompleteByKey(key){
+  if (!key) return '';
+  try {
+    const r = await fetch(`/api/equipment/last_complete/?label=${encodeURIComponent(key)}`, { credentials:'same-origin' });
+    if (!r.ok) return '';
+    const j = await r.json();
+    return normalizeISO(
+      j.latest_complete_iso ||
+      j.latest_complete_datetime ||
+      j.last_trip_complete ||
+      j.last_complete ||
+      j.latest_complete ||
+      j.complete ||
+      j.iso || ''
+    ) || '';
+  } catch { return ''; }
+}
+
+
+
+  /* === TIME FOCUS PRIMER: prefill & clamp on focus (no other logic touched) === */
+(function timeFocusPrimer(){
+  if (!row2Container) return;
+
+  const pad = n => String(n).padStart(2,'0');
+  const toDate = iso => iso ? new Date(iso.length === 16 ? iso + ':00' : iso) : null;
+  const toISO  = d => d ? `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+  const addM   = (d,m)=>{const x=new Date(d); x.setMinutes(x.getMinutes()+m); return x;};
+
+  const getISO = el => {
+    if (!el) return '';
+    if (el._flatpickr && el._flatpickr.selectedDates && el._flatpickr.selectedDates[0]) {
+      return toISO(el._flatpickr.selectedDates[0]);
+    }
+    return (el.value || '').slice(0,16);
+  };
+
+  function prevCompleteISOBeforeRow(row){
+    const rows = Array.from(row2Container.querySelectorAll('.trip-row2'));
+    const idx  = rows.indexOf(row);
+    let iso = (typeof getMachineStartFloor === 'function' ? getMachineStartFloor() : '') || '';
+    for (let i = 0; i < idx; i++) {
+      const done = rows[i].querySelector('input[name="trip_complete_datetime"]');
+      const v = getISO(done);
+      if (v) iso = v;
+    }
+    return iso;
+  }
+
+  function ensureMinAndPrime(input, baseISO){
+    if (!input || !baseISO) return;
+     const minISO = toISO(addM(toDate(baseISO), 0));
+     if (typeof applyMin === 'function') applyMin(input, baseISO, 0);
+
+    // native min + hard prefill/clamp (works for any picker)
+    input.min = minISO;
+    const cur = getISO(input);
+    if (!cur || cur < minISO){
+      if (input._flatpickr) input._flatpickr.setDate(toDate(minISO), false);
+      else input.value = minISO;
+      input.dispatchEvent(new Event('input',  { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  // On focus, prime the field to the right baseline time.
+  row2Container.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (!t || !t.closest('.trip-row2')) return;
+    const row = t.closest('.trip-row2');
+
+    if (t.name === 'trip_complete_datetime') {
+      // complete must be >= its own start (+1m), or previous complete if start empty
+      const startISO = getISO(row.querySelector('input[name="trip_start_datetime"]')) || prevCompleteISOBeforeRow(row);
+      if (startISO) ensureMinAndPrime(t, startISO);
+    }
+
+    if (t.name === 'trip_start_datetime') {
+      // this row's start must be >= previous row's complete (+1m)
+      const baseISO = prevCompleteISOBeforeRow(row);
+      if (baseISO) ensureMinAndPrime(t, baseISO);
+    }
+  }, true);
+})();
+
+  (function plusLogicOnly() {
+  const addBtn    = document.getElementById('add-trip-segment');
+  if (!row2Container || !addBtn) return;
+
+  const tsi       = document.getElementById('id_tsi');
+  const isEditing = !!document.querySelector('input[name="entry_id"]');
+
+  function anchorPlusToRow0() {
+    const row0 = row2Container.querySelector('.trip-row2');
+    if (!row0) return;
+    const target =
+      row0.querySelector('.remark-inline') ||
+      (row0.querySelector('[name="remark"]') &&
+       row0.querySelector('[name="remark"]').closest('.form-field')) ||
+      row0;
+    if (addBtn.parentNode !== target) target.appendChild(addBtn);
+  }
+
+  function lastTripRow() {
+    const rows = row2Container.querySelectorAll('.trip-row2');
+    return rows.length ? rows[rows.length - 1] : null;
+  }
+
+  // Use your existing isRowComplete if present; else fallback (read-only).
+  function rowIsComplete(row) {
+    if (typeof isRowComplete === 'function') return isRowComplete(row);
+    if (!row) return false;
+
+    const req = [
+      'input[name="trip_start_datetime"]',
+      '[name="trip_from"]',
+      'input[name="trip_complete_datetime"]',
+      '[name="trip_to"]',
+      '[name="last_reading"]',
+      '[name="closing_reading"]'
+    ];
+    for (const sel of req) {
+      const el = row.querySelector(sel);
+      if (el && !String(el.value || '').trim()) return false;
+    }
+    const last  = row.querySelector('[name="last_reading"]');
+    const close = row.querySelector('[name="closing_reading"]');
+    if (last && close) {
+      const lv = parseFloat((last.value  || '').replace(/,/g, ''));
+      const cv = parseFloat((close.value || '').replace(/,/g, ''));
+      if (!Number.isFinite(lv) || !Number.isFinite(cv) || cv < lv) return false;
+    }
+    return true;
+  }
+
+ function updatePlusVisibility() {
+  // keep the button anchored to row 0
+  anchorPlusToRow0();
+
+  // show "+" as soon as we’re editing OR a TSI (B.No.) is selected (old behavior)
+  const hasTSI = !tsi || String(tsi.value || '').trim() !== '';
+  const show   = (isEditing || hasTSI);
+
+  addBtn.style.setProperty('display', show ? 'inline-block' : 'none', 'important');
+  addBtn.style.pointerEvents = show ? 'auto' : 'none';
+}
+
+  // Make it available to your existing callers (same name)
+  window.updatePlusVisibility = updatePlusVisibility;
+
+  // Live re-eval on any field change (safe: read-only)
+  const reeval = () => updatePlusVisibility();
+  row2Container.addEventListener('input',  reeval, true);
+  row2Container.addEventListener('change', reeval, true);
+  if (tsi) tsi.addEventListener('change', reeval);
+
+  // first run
+  updatePlusVisibility();
+})();
+  // >>> ADD THIS BLOCK HERE <<<
+  // make the first row's remark container fixed-width too
+  // make the first row's remark container fixed-width too
+if (row2Container) {
+  const firstRemark = row2Container.querySelector('.trip-row2 [name="remark"]');
+  if (firstRemark) {
+    const firstField = firstRemark.closest('.form-field');
+    if (firstField) firstField.classList.add('remark-wrap');
+  }
+}
+
+  // <<< END ADDITION >>>
+// ✅ initialize date chain for any prefilled edit rows
+if (row2Container) {
+  Array.from(row2Container.querySelectorAll('.trip-row2')).forEach(attachDateListenersOnce);
+  Array.from(row2Container.querySelectorAll('.trip-row2')).forEach(attachReadingValidation);
+  Array.from(row2Container.querySelectorAll('.trip-row2')).forEach(bindNetKmAuto);
+  Array.from(row2Container.querySelectorAll('.trip-row2')).forEach(bindRowCompletionWatch);
+}
+injectNetTotalBadge();
+updateTotalNetKm();
+updatePlusVisibility();
+
+if (addBtn) addBtn.addEventListener('click', addSegment);
+if (tsi) tsi.addEventListener('change', updatePlusVisibility);
+
+document.addEventListener('focusin', (e) => {
+  if (e.target && (e.target.name === 'trip_start_datetime' || e.target.name === 'trip_complete_datetime')) {
+    wireAllDateMins();
+    updatePlusVisibility();
+  }
+});
+updatePlusVisibility();  
+
+bindAllLastChains(); 
+wireAllDateMins();
+if (typeof refreshTimeChain === 'function') refreshTimeChain();
+  function togglePlus() {
+    if (!addBtn) return;
+    // show + only when a B.No. is selected
+    const hasTSI = tsi && tsi.value && String(tsi.value).trim() !== '';
+  addBtn.style.display = (isEditing || hasTSI) ? 'inline-block' : 'none';
+}
+  //   addBtn.style.display = (tsi && tsi.value) ? 'inline-block' : 'none';
+  // }
+
+  function clearValues(scope) {
+  scope.querySelectorAll('input, select, textarea').forEach(el => {
+    if (el.type === 'datetime-local' || el.type === 'text' || el.type === 'number' || el.tagName === 'TEXTAREA') {
+      el.value = '';
+    }
+    if (el.tagName === 'SELECT') el.selectedIndex = 0;
+  });
+}
+
+  function uniquifyIds(scope, index) {
+    scope.querySelectorAll('[id]').forEach(el => {
+      const base = el.id.replace(/_\d+$/, '');
+      el.id = base + '_' + index;
+    });
+    scope.querySelectorAll('label[for]').forEach(lb => {
+      const base = lb.getAttribute('for')?.replace(/_\d+$/, '');
+      if (base) lb.setAttribute('for', base + '_' + index);
+    });
+  }
+  function decorateExistingRows() {
+  const rows = row2Container.querySelectorAll('.trip-row2');
+  rows.forEach((row, i) => {
+    // ensure fixed-width remark on every row
+    const remark = row.querySelector('[name="remark"]');
+    const field  = remark ? remark.closest('.form-field') : null;
+    if (field) field.classList.add('remark-wrap');
+
+    // first row keeps the + (controlled by togglePlus)
+    if (i === 0) {
+      // remove any stray minus that might be there
+      const strayMinus = row.querySelector('.btn-minus');
+      if (strayMinus) strayMinus.remove();
+      return;
+    }
+
+    // rows 2+ get a red minus, no green +
+    const plusHere = row.querySelector('#add-trip-segment');
+    if (plusHere) plusHere.remove();
+
+    const inline = remark ? remark.closest('.remark-inline') : null;
+    if (inline && !inline.querySelector('.btn-minus')) {
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      // same size as the +, recolor by CSS
+      minus.className = 'btn-add-segment btn-minus';
+      minus.title = 'Remove row';
+      minus.setAttribute('aria-label', 'Remove row');
+      minus.textContent = '−';
+      minus.addEventListener('click', () => row.remove());
+      inline.appendChild(minus);
+    }
+  });
+}
+function syncEquipmentSelectToTSI(){
+  const tsiSel = document.getElementById('id_tsi');
+  const eqSel  = document.getElementById('id_machine_name') || document.getElementById('id_machine');
+  if (!tsiSel || !eqSel) return;
+
+  const meta = window.TSI_META?.[tsiSel.value];
+  if (!meta) return;
+
+  // prefer exact id if present
+  const mid = String(meta.machine_id || '');
+  if (mid && eqSel.querySelector(`option[value="${CSS.escape(mid)}"]`)) {
+    eqSel.value = mid;
+  } else {
+    // fallback: match by label prefix/key using EQUIP_INFO
+    const wantedKey = (meta.machine_label || meta.machine || '')
+      .split(' - ')[0].replace(/[^A-Za-z0-9]/g,'').toLowerCase();
+    for (const opt of Array.from(eqSel.options)) {
+      const key = (opt.textContent || '')
+        .split(' - ')[0].replace(/[^A-Za-z0-9]/g,'').toLowerCase();
+      if (key === wantedKey || key.startsWith(wantedKey) || wantedKey.startsWith(key)) {
+        eqSel.value = opt.value;
+        break;
+      }
+    }
+  }
+  eqSel.dispatchEvent(new Event('change', { bubbles:true }));
+}
+
+function getSelectedMachineId() {
+  // Prefer B.No. mapping if available
+  const tsiSel = document.getElementById('id_tsi');
+  if (tsiSel && window.TSI_META?.[tsiSel.value]?.machine_id) {
+    return String(window.TSI_META[tsiSel.value].machine_id);
+  }
+
+  // Equipment select
+  const eqSel = document.getElementById('id_machine_name');
+  const val   = (eqSel && String(eqSel.value || '').trim()) || '';
+  if (val && /^\d+$/.test(val)) return val; // already an id
+
+  // Map the LABEL to an id via EQUIP_INFO
+  const label = (eqSel && eqSel.options[eqSel.selectedIndex]
+                ? (eqSel.options[eqSel.selectedIndex].textContent || '').trim()
+                : '');
+  if (label && typeof canonMachineKey === 'function' && typeof keysMatch === 'function') {
+    const want = canonMachineKey(label);
+    for (const [id, info] of Object.entries(EQUIP_INFO || {})) {
+      const nm = canonMachineKey(info.machine_name || info.name || '');
+      if (keysMatch(nm, want)) return String(id);
+    }
+  }
+  return val;
+}
+
+ 
+function normalizeMachineLabel(s) {
+  if (!s) return "";
+  const raw = String(s).trim();
+  // Take part before " - " if present (your table shows "NAME - EXTRA")
+  const head = raw.split(" - ")[0];
+  return head.replace(/\s+/g, "").toLowerCase();  // ignore whitespace & case
+}
+
+// Canonical key we can reliably match on (prefix before " - ", strip non-alphanumerics)
+function canonMachineKey(s){
+  if (!s) return "";
+  return String(s).split(" - ")[0].replace(/[^A-Za-z0-9]/g,"").toLowerCase();
+}
+
+// Accept exact or prefix match (handles ND124006-CN18X vs ND124006-CN18XLZN)
+function keysMatch(a, b){
+  if (!a || !b) return false;
+  return a === b || a.startsWith(b) || b.startsWith(a);
+}
+// === NEW: Trip Complete datetime for the row with MAX Closing Reading (same machine)
+function latestCompleteISOByMaxClosingFromTable(machineLabel){
+  const table = document.getElementById('trip-table');
+  if (!table || !machineLabel) return '';
+
+  const ths = Array.from(table.querySelectorAll('thead th'));
+  const norm = s => (s||'').trim().toLowerCase();
+
+  const idxName    = ths.findIndex(th => /name|equipment/i.test(th.textContent));
+  const idxClosing = ths.findIndex(th => norm(th.textContent) === 'closing reading');
+  const idxComp    = ths.findIndex(th => /complete/i.test(th.textContent));
+  if (idxName < 0 || idxClosing < 0 || idxComp < 0) return '';
+
+  const wantedKey = canonMachineKey(machineLabel);
+
+  // "09-Sep-2025 11:09" -> Date
+  const mon = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  const toISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+
+  let maxClose = null;
+  let chosenISO = '';
+
+  for (const tr of table.querySelectorAll('tbody tr')) {
+    const label = (tr.children[idxName]?.textContent || '').trim();
+    if (!keysMatch(canonMachineKey(label), wantedKey)) continue;
+
+    const closeRaw = (tr.children[idxClosing]?.textContent || '').replace(/[^\d.]/g,'');
+    const closeNum = Number(closeRaw);
+    if (!Number.isFinite(closeNum)) continue;
+
+    if (maxClose === null || closeNum > maxClose) {
+      maxClose = closeNum;
+
+      const s = (tr.children[idxComp]?.textContent || '').trim();
+      const m = s.match(/(\d{1,2})-([A-Za-z]{3})-(\d{4})\s+(\d{1,2}):(\d{2})/);
+      if (m) {
+        const d = new Date(+m[3], mon[m[2].toLowerCase()], +m[1], +m[4], +m[5], 0);
+        chosenISO = toISO(d);
+      }
+    }
+  }
+  return chosenISO; // "YYYY-MM-DDTHH:MM" or ''
+}
+// === FALLBACK: crawl every paginated trip-table page for the machine =======
+async function scanTripArchiveForKey(wantedKey, maxPages = 30) {
+  if (!wantedKey) return { latestCompleteISO: '', latestClosingReading: null };
+
+  const base = new URL(window.location.href);
+  // always start from page 1 (we'll build ?page=2,3,... ourselves)
+  base.searchParams.set('page', '1');
+
+  let page = 1;
+  let latestISO = '';
+  let latestTs  = 0;
+  let maxClosing = null;
+
+  const parseDoc = (html) => new DOMParser().parseFromString(html, 'text/html');
+  const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  const mon = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+
+  while (page <= maxPages) {
+    const url  = new URL(base);
+    url.searchParams.set('page', String(page));
+
+    let html = '';
+    try { html = await fetch(url.toString(), { credentials:'same-origin' }).then(r => r.text()); }
+    catch { break; }
+
+    const doc   = parseDoc(html);
+    const table = doc.getElementById('trip-table');
+    if (!table) break;
+
+    const ths   = Array.from(table.querySelectorAll('thead th'));
+    const norm  = s => (s||'').trim().toLowerCase();
+
+    const idxName    = ths.findIndex(th => /name|equipment/i.test(th.textContent));
+    const idxClosing = ths.findIndex(th => norm(th.textContent) === 'closing reading');
+    const idxComp    = ths.findIndex(th => /complete/i.test(th.textContent));
+    if (idxName < 0 || idxComp < 0) break;
+
+    for (const tr of table.querySelectorAll('tbody tr')) {
+      const nm  = (tr.children[idxName]?.textContent || '').trim();
+      if (!keysMatch(canonMachineKey(nm), wantedKey)) continue;
+
+      // Trip complete datetime: "12-Sep-2025 16:05"
+      const s = (tr.children[idxComp]?.textContent || '').trim();
+      const m = s.match(/(\d{1,2})-([A-Za-z]{3})-(\d{4})\s+(\d{1,2}):(\d{2})/);
+      if (m) {
+        const d  = new Date(+m[3], mon[m[2].toLowerCase()], +m[1], +m[4], +m[5], 0);
+        const ts = +d;
+        if (ts > latestTs) { latestTs = ts; latestISO = toISO(d); }
+      }
+
+      // Closing reading (number)
+      if (idxClosing >= 0) {
+        const raw = (tr.children[idxClosing]?.textContent || '').replace(/[^\d.]/g,'');
+        const num = Number(raw);
+        if (Number.isFinite(num) && (maxClosing == null || num > maxClosing)) {
+          maxClosing = num;
+        }
+      }
+    }
+
+    // more pages?
+    const hasNext = Array.from(doc.querySelectorAll('.pagination a[href]'))
+                    .some(a => /next|»/i.test(a.textContent));
+    if (!hasNext) break;
+    page += 1;
+  }
+
+  return { latestCompleteISO: latestISO, latestClosingReading: maxClosing };
+}
+
+function latestCompleteFromTable(machineLabel) {
+  const table = document.getElementById('trip-table');
+  if (!table || !machineLabel) return "";
+
+  const ths = Array.from(table.querySelectorAll('thead th'));
+  const idxName = ths.findIndex(th => /name/i.test(th.textContent));
+  const idxComp = ths.findIndex(th => /complete/i.test(th.textContent));
+  if (idxName < 0 || idxComp < 0) return "";
+
+  const mon = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  const toISO = d =>
+    `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+
+  const wantedKey = canonMachineKey(machineLabel);
+
+  let best = null;
+  for (const tr of table.querySelectorAll('tbody tr')) {
+    const nm = (tr.children[idxName]?.textContent || "").trim();
+    const cellKey = canonMachineKey(nm);
+    if (!keysMatch(cellKey, wantedKey)) continue;
+
+    const s = (tr.children[idxComp]?.textContent || "").trim(); // "09-Sep-2025 11:09"
+    const m = s.match(/(\d{1,2})-([A-Za-z]{3})-(\d{4})\s+(\d{1,2}):(\d{2})/);
+    if (!m) continue;
+    const d = new Date(+m[3], mon[m[2].toLowerCase()], +m[1], +m[4], +m[5], 0);
+    if (!best || d > best) best = d;
+  }
+  return best ? toISO(best) : "";
+}
+// === NEW: Prefill the TOP-BAR "Trip start date" from the floor (same machine / max closing row)
+// === Prefill TOP-BAR Trip start date (works whether or not it's inside #trip-form)
+(() => {
+  const NS = '__TS_START_PREFILL_V2__';
+  if (window[NS]) return;
+  window[NS] = 1;
+
+  // --- small helpers local to this block ---------------------------------
+  const pad = n => String(n).padStart(2,'0');
+  const toISO = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const toDate = iso => iso ? new Date(iso.length === 16 ? iso + ':00' : iso) : null;
+
+ // Replace your current findTopBarFields() with this:
+function findTopBarFields() {
+  // Single datetime field?
+  const single =
+    document.querySelector('input[name="trip_start_datetime"], #id_trip_start_datetime, input[data-name="trip_start_datetime"]')
+    || null;
+
+  // Split date field – cover most common variations (by name, id, label "Trip start date")
+  let date =
+    document.querySelector(
+      'input[name="trip_start_date"], #id_trip_start_date, ' +               // Django SplitDateTime
+      'input[name="trip_start_datetime_0"], #id_trip_start_datetime_0, ' +   // Django _0
+      'input[name="start_date"], #id_start_date, ' +
+      'input[placeholder*="dd/mm/yyyy" i], input[aria-label*="start date" i]'
+    ) || null;
+
+  // Try to scope to the “Trip start date” label if heuristics above fail
+  if (!date) {
+    const labelNode = Array.from(document.querySelectorAll('label'))
+      .find(lb => /trip\s*start\s*date/i.test(lb.textContent || ''));
+    if (labelNode) {
+      const forId = labelNode.getAttribute('for');
+      date = (forId && document.getElementById(forId)) ||
+             labelNode.parentElement?.querySelector('input') || null;
+    }
+  }
+
+  // Split time field – same idea
+  let time =
+    document.querySelector(
+      'input[name="trip_start_time"], #id_trip_start_time, ' +               // Django SplitDateTime
+      'input[name="trip_start_datetime_1"], #id_trip_start_datetime_1, ' +   // Django _1
+      'input[name="start_time"], #id_start_time, ' +
+      'input[type="time"], ' +
+      'input[placeholder*="--:--"], input[placeholder*=":"]'
+    ) || null;
+
+  // If we found a date but not time, search in the same group/row
+  if (date && !time) {
+    const scope = date.closest('.form-field, .form-group, .field, .row, .col, form, #trip-form') || document;
+    time = Array.from(scope.querySelectorAll('input')).find(el => {
+      const id = (el.id || ''), nm = (el.name || ''), ph = (el.placeholder || '');
+      return el !== date && (el.type === 'time' || /time|_1$/.test(id+nm) || /:/.test(ph));
+    }) || null;
+  }
+
+  return { single, date, time };
+}
+
+
+  function setTripStartISO(iso) {
+    if (!iso) return;
+    const iso16 = String(iso).slice(0,16).replace(' ', 'T');
+    const d = toDate(iso16);
+
+    const { single, date, time } = findTopBarFields();
+    if (single) {
+      if (!single.value) {
+        if (single._flatpickr) single._flatpickr.setDate(d, false);
+        else single.value = iso16;
+        single.dispatchEvent(new Event('input',  { bubbles: true }));
+        single.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+    if (date && !date.value) {
+      date.value = iso16.slice(0,10);
+      date.dispatchEvent(new Event('input',  { bubbles: true }));
+      date.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (time && !time.value) {
+      time.value = iso16.slice(11,16);
+      time.dispatchEvent(new Event('input',  { bubbles: true }));
+      time.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  // tracer (optional)
+  function __traceStartFloor(source, iso) {
+    try { if (iso) console.debug('[TripStartFloor]', source, String(iso).slice(0,16)); } catch {}
+  }
+
+  // async fallbacks already used by your callers
+  async function computeStartISOAsync(){
+    const mid = (typeof getSelectedMachineId === 'function') ? getSelectedMachineId() : '';
+    const key = (typeof getSelectedMachineKey === 'function') ? getSelectedMachineKey() : '';
+    let iso = '';
+    if (mid && /^\d+$/.test(mid)) iso = await fetchLatestCompleteISO(mid);
+    if (!iso && typeof fetchLatestCompleteByKey === 'function') iso = await fetchLatestCompleteByKey(key);
+    if (iso) __traceStartFloor('API', iso);
+    if (iso) {
+      (window.MACHINE_START_FLOOR||(window.MACHINE_START_FLOOR={}))[mid] = iso;
+      (window.MACHINE_START_FLOOR_BY_KEY||(window.MACHINE_START_FLOOR_BY_KEY={}))[key] = iso;
+    }
+    return iso;
+  }
+
+  // main worker – DOES the prefill, non-destructively
+async function applyOnce() {
+  const { single, date } = findTopBarFields();
+  if (!single && !date) return;
+
+  // Wait briefly for machine selection to resolve (V No → machine).
+  const waitForMachine = async (ms=700) => {
+    const t0 = Date.now();
+    while (Date.now()-t0 < ms) {
+      const mid = getSelectedMachineId?.();
+      const key = window.getSelectedMachineKey?.();
+      if ((mid && /^\d+$/.test(mid)) || key) return true;
+      await new Promise(r => setTimeout(r, 50));
+    }
+    return false;
+  };
+  await waitForMachine();
+
+  // Synchronous hints (cache/TSI/EQUIP_INFO)
+  let iso = computeStartISOSync();
+
+  // Authoritative DB — covers ALL trips (ignores pagination)
+  const mid = getSelectedMachineId?.() || '';
+  if (!iso && mid && /^\d+$/.test(mid)) iso = await fetchLatestCompleteISO(mid);
+  if (!iso) {
+    const key = window.getSelectedMachineKey?.() || '';
+    if (key && typeof fetchLatestCompleteByKey === 'function') {
+      iso = await fetchLatestCompleteByKey(key);
+    }
+  }
+
+  // Set (non-destructive): fills only if empty
+  if (iso) setTripStartISO(iso);
+}
+
+
+
+
+  // expose one-shot runner and also re-run on bfcache
+  window.__forceTripStartPrefill = applyOnce;
+  document.addEventListener('DOMContentLoaded', () => setTimeout(applyOnce, 0));
+  window.addEventListener('pageshow', () => setTimeout(applyOnce, 0));
+})();
+function computeStartISOSync() {
+  const mid = getSelectedMachineId?.() || '';
+  const key = window.getSelectedMachineKey?.() || '';
+
+  // cache hit?
+  if (mid && window.MACHINE_START_FLOOR?.[mid]) {
+    return String(window.MACHINE_START_FLOOR[mid]).slice(0,16);
+  }
+
+  // 1) When you came from a Trip Sheet (V No), prefer what that object knows
+  const tsiEl   = document.getElementById('id_tsi');
+  const fromTSI = (window.TSI_META?.[tsiEl?.value]?.latest_complete_iso ||
+                   window.TSI_META?.[tsiEl?.value]?.last_trip_complete || '')
+                  .replace(' ','T').slice(0,16);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fromTSI)) {
+    if (mid) (window.MACHINE_START_FLOOR||(window.MACHINE_START_FLOOR={}))[mid] = fromTSI;
+    return fromTSI;
+  }
+
+  // 2) EQUIP_INFO (by id)
+  const byId = (EQUIP_INFO && mid && EQUIP_INFO[mid]) || null;
+  const fromId = (byId && (byId.latest_complete_iso ||
+                           byId.latest_complete_datetime ||
+                           byId.last_trip_complete) || '')
+                 .replace(' ','T').slice(0,16);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fromId)) return fromId;
+
+  // 3) EQUIP_INFO (by canonical label key)
+  if (key && EQUIP_INFO) {
+    for (const v of Object.values(EQUIP_INFO)) {
+      const k = (v.machine_name || v.name || '').split(' - ')[0].replace(/[^A-Za-z0-9]/g,'').toLowerCase();
+      if (k === key || k.startsWith(key) || key.startsWith(k)) {
+        const iso = (v.latest_complete_iso || v.latest_complete_datetime || v.last_trip_complete || '')
+                    .replace(' ','T').slice(0,16);
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) return iso;
+      }
+    }
+  }
+
+  // ❌ No Issue Date fallback, no table scraping — leave empty and let async API fill.
+  return '';
+}
+
+
+
+
+
+// === TIME PREFILL + CHAIN (non-destructive) ==============================
+// Prefills each row's trip_start_datetime with the previous COMPLETE datetime
+// (including HH:MM) if the start is currently empty. Uses your existing
+// getMachineStartFloor() as the floor for row 0.
+// -------------------------------------------------------------------------
+(function timePrefillChain() {
+  if (!row2Container) return;
+
+  const pad  = n => String(n).padStart(2,'0');
+  const toDate = iso => iso ? new Date(iso.length === 16 ? iso + ':00' : iso) : null;
+  const toISO  = d => d
+    ? `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : '';
+
+  // previous COMPLETE (ISO) before a given row index
+  function prevCompleteISOBefore(index){
+    let iso = (typeof getMachineStartFloor === 'function' ? getMachineStartFloor() : '') || '';
+    const rows = Array.from(row2Container.querySelectorAll('.trip-row2'));
+
+    for (let i = 0; i < index; i++) {
+      const done = rows[i].querySelector('input[name="trip_complete_datetime"]');
+      if (!done) continue;
+
+      if (done._flatpickr && done._flatpickr.selectedDates && done._flatpickr.selectedDates[0]) {
+        iso = toISO(done._flatpickr.selectedDates[0]);
+      } else if (done.value) {
+        iso = done.value.slice(0, 16);
+      }
+    }
+    return iso;
+  }
+
+  // set start value if it's empty (don’t override user input)
+  function setStartIfEmpty(startInput, iso){
+    if (!startInput || !iso) return;
+    const fp = startInput._flatpickr;
+    const hasValue = fp
+      ? !!(fp.selectedDates && startInput._flatpickr.selectedDates[0])
+      : !!startInput.value;
+
+    if (hasValue) return; // keep user's existing value
+
+    const d = toDate(iso);
+    if (fp) fp.setDate(d, false);
+    else startInput.value = iso.slice(0,16);
+  }
+
+  function prefillAndChainTimes(){
+  const rows = Array.from(row2Container.querySelectorAll('.trip-row2'));
+  rows.forEach((row, idx) => {
+    const start = row.querySelector('input[name="trip_start_datetime"]');
+    const floorISO = prevCompleteISOBefore(idx);
+    // ← changed: push by +1 minute so the first visible value is valid
+    const same = floorISO ? isoFromDate(addMinutes(toDate(floorISO), 0)) : '';
+     setStartIfEmpty(start, same);
+  });
+}
+
+  // expose a hook you can call after you rewire mins / add rows
+  window.refreshTimeChain = prefillAndChainTimes;
+
+  // keep in sync when user edits start/complete on any row
+  row2Container.addEventListener('change', (e) => {
+    const n = e.target && e.target.name;
+    if (n === 'trip_complete_datetime' || n === 'trip_start_datetime') {
+      prefillAndChainTimes();
+    }
+  }, true);
+
+  // one pass on load
+  prefillAndChainTimes();
+})();
+
+
+// attach listeners once per input so any change reflows mins
+function attachDateListenersOnce(row) {
+  const start = row.querySelector('input[name="trip_start_datetime"]');
+  const done  = row.querySelector('input[name="trip_complete_datetime"]');
+
+  ['change','input'].forEach(ev => {
+    if (start) start.addEventListener(ev, wireAllDateMins, { passive: true });
+    if (done)  done.addEventListener(ev,  wireAllDateMins, { passive: true });
+  });
+}
+
+function wireAllDateMins() {
+  const container = document.getElementById('trip-row2-container');
+  if (!container) return;
+  const rows = Array.from(container.querySelectorAll('.trip-row2')); 
+
+  // floor for row 0: latest complete for the selected machine (ISO "YYYY-MM-DDTHH:MM")
+  const floorISO = (typeof getMachineStartFloor === 'function' ? getMachineStartFloor() : "") || "";
+  const ISO_MASK = "Y-m-d\\TH:i";
+const toDate = iso => iso ? new Date(iso.length === 16 ? iso + ':00' : iso) : null;
+
+const pad = n => String(n).padStart(2,'0');
+const isoFromDate = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const sameDay = (a,b) => a && b &&
+  a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+
+// set min on an input (flatpickr or native)
+// set min on an input (flatpickr or native), with optional minute offset
+function applyMin(input, minISO, offsetMinutes = 0) {
+  if (!input) return null;
+
+  let minDateObj = toDate(minISO);
+  if (minDateObj && offsetMinutes) minDateObj = addMinutes(minDateObj, offsetMinutes);
+
+  const fp = input._flatpickr;
+
+  if (fp) {
+    fp.set('minDate', minDateObj || null);
+
+    const sync = () => {
+      const sel = fp.selectedDates && fp.selectedDates[0];
+      if (minDateObj && fp.config.enableTime && sel && sameDay(sel, minDateObj)) {
+        fp.set('minTime', `${pad(minDateObj.getHours())}:${pad(minDateObj.getMinutes())}`);
+        if (sel < minDateObj) fp.setDate(minDateObj, false);
+      } else {
+        fp.set('minTime', null);
+        // If user picked an earlier day than minDate (shouldn't happen after set),
+        // protect anyway:
+        if (minDateObj && sel && sel < minDateObj) fp.setDate(minDateObj, false);
+      }
+    };
+
+    sync();
+    if (!input.__fpMinHooked) {
+      (fp.config.onOpen   || (fp.config.onOpen   = [])).push(sync);
+      (fp.config.onChange || (fp.config.onChange = [])).push(sync);
+      input.__fpMinHooked = true;
+    }
+
+    // Prefill to min if field is empty
+    if (minDateObj && (!fp.selectedDates || !fp.selectedDates[0])) {
+      fp.setDate(minDateObj, false);
+    }
+  } else {
+    // native datetime-local
+    input.min = minDateObj ? isoFromDate(minDateObj) : '';
+    if (input.value && input.min && input.value < input.min) input.value = input.min;
+  }
+
+  return minDateObj;
+}
+
+// ===== closing >= last  (and live net km) ===============================
+
+  // carry ONLY previous COMPLETE through the chain
+  let prevCompleteISO  = floorISO;
+  let prevCompleteDate = null; // will be parsed per input by fp.parseDate
+
+  rows.forEach((row) => {
+    const start = row.querySelector('input[name="trip_start_datetime"]');
+    const done  = row.querySelector('input[name="trip_complete_datetime"]');
+    if (!start && !done) return;
+
+    // START must be >= previous COMPLETE
+    const parsedPrevComplete = applyMin(start, prevCompleteISO, 0);
+    clampToMinOnChange(start);
+    if (parsedPrevComplete) prevCompleteDate = parsedPrevComplete;
+
+    // COMPLETE must be >= its own START (or previous COMPLETE if Start empty)
+    let ownStartISO  = prevCompleteISO;
+    let ownStartDate = prevCompleteDate;
+
+    if (start) {
+      const fps = start._flatpickr;
+      if (fps && fps.selectedDates && fps.selectedDates[0]) {
+        ownStartDate = fps.selectedDates[0];
+        ownStartISO  = isoFromDate(ownStartDate);
+      } else if (start.value && start.type === 'datetime-local') {
+        ownStartISO  = start.value;
+        ownStartDate = toDate(start.value);
+      }
+    }
+
+    applyMin(done, ownStartISO, 0);
+    clampToMinOnChange(done);      // ← NEW
+
+    // carry forward COMPLETE only
+    if (done) {
+      const fpd = done._flatpickr;
+      if (fpd && fpd.selectedDates && fpd.selectedDates[0]) {
+        const d = fpd.selectedDates[0];
+        prevCompleteDate = d;
+        prevCompleteISO  = isoFromDate(d);
+      } else if (done.value && done.type === 'datetime-local') {
+        prevCompleteISO  = done.value;
+        prevCompleteDate = toDate(done.value);
+      }
+    }
+  });
+}
+function attachReadingValidation(row) {
+  const last   = row.querySelector('[name="last_reading"]');
+  const close  = row.querySelector('[name="closing_reading"]');
+  const net    = row.querySelector('[name="net_km"]');
+
+  if (!close) return;
+
+  const toNum = v => {
+    if (v == null) return null;
+    const n = parseFloat(String(v).replace(/,/g, '').trim());
+    return Number.isFinite(n) ? n : null;
+  };
+
+  function validateAndCalc() {
+    const lastVal  = toNum(last && last.value);
+    const closeVal = toNum(close.value);
+
+    // clear previous state
+    close.setCustomValidity('');
+    close.classList.remove('input-error');
+
+    // if closing empty or non-number, just clear net and exit
+    if (closeVal == null) { if (net) net.value = ''; return; }
+
+    // rule: closing >= last (only if last is a number)
+    if (lastVal != null && closeVal < lastVal) {
+      close.setCustomValidity("Closing reading can't be less than last reading.");
+      close.reportValidity();                    // show the popup now
+      close.classList.add('input-error');
+      if (net) net.value = '';
+      return;
+    }
+
+    // live net km = closing - last (only when last is present)
+    if (net && lastVal != null) {
+      const diff = closeVal - lastVal;
+      net.value = diff >= 0 ? diff : '';
+    }
+    updateTotalNetKm();  
+  }
+
+  // live feedback
+  close.addEventListener('input',  validateAndCalc);
+  close.addEventListener('change', validateAndCalc);
+  if (last) last.addEventListener('input', validateAndCalc); // rows > 0 where last is editable
+
+  // run once for prefilled rows
+  validateAndCalc();
+}
+// =======================================================================
+  // Re-wire mins any time the user focuses a date field (after Flatpickr attaches)
+document.addEventListener('focusin', (e) => {
+  if (e.target && (e.target.name === 'trip_start_datetime' || e.target.name === 'trip_complete_datetime')) {
+    wireAllDateMins();
+    if (typeof refreshTimeChain === 'function') refreshTimeChain();
+  }
+});
+
+// When B.No. or Equipment changes, re-wire immediately
+const tsiSelHook = document.getElementById('id_tsi');
+if (tsiSelHook) tsiSelHook.addEventListener('change', () => { wireAllDateMins(); });
+
+const machineSelHook = document.getElementById('id_machine_name');
+if (machineSelHook) machineSelHook.addEventListener('change', () => {
+  wireAllDateMins();
+  // ⬇️ add this
+  if (window.__forceTripStartPrefill) setTimeout(window.__forceTripStartPrefill, 0);
+});
+
+// Also re-wire once after all scripts run
+window.addEventListener('load', () => { window.wireAllDateMins?.(); });
+
+  
+
+// --- Net km = closing - last (with "closing >= last" guard) -----------------
+function recalcRowNetKm(row) {
+  const last  = row.querySelector('[name="last_reading"]');
+  const close = row.querySelector('[name="closing_reading"]');
+  const net   = row.querySelector('[name="net_km"]');
+  if (!close || !net) return;
+
+  const toNum = v => {
+    const s = (v ?? '').toString().replace(/,/g,'').trim();
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const l = toNum(last && last.value);
+  const c = toNum(close.value);
+
+  // reset
+  close.setCustomValidity('');
+  close.classList.remove('input-error');
+  net.value = '';
+
+  if (c == null || l == null) return;           // need both to compute
+
+  if (c < l) {                                  // guard: closing >= last
+    close.setCustomValidity("Closing reading can't be less than last reading.");
+    close.reportValidity();
+    close.classList.add('input-error');
+    return;
+  }
+  net.value = (c - l).toString(); 
+  updateTotalNetKm();              // ✅ Net km
+}
+
+function bindNetKmAuto(row) {
+  if (!row || row.dataset.netBound === '1') return;
+  row.dataset.netBound = '1';
+  const last  = row.querySelector('[name="last_reading"]');
+  const close = row.querySelector('[name="closing_reading"]');
+  if (last)  last.addEventListener('input',  () => recalcRowNetKm(row));
+  if (close) close.addEventListener('input', () => recalcRowNetKm(row));
+  if (close) close.addEventListener('change', () => recalcRowNetKm(row));
+  // first pass (useful if fields are already filled)
+  recalcRowNetKm(row);
+}
+
+// Puts a small read-only input next to the FIRST "Net km" label
+function injectNetTotalBadge(){
+  if (!row2Container) return;
+
+  // remove any badges that may have been cloned
+  row2Container.querySelectorAll('.net-total-badge').forEach(n => n.remove());
+
+  // add it next to the FIRST row's "Net km" label
+  const row0   = row2Container.querySelector('.trip-row2');
+  if (!row0) return;
+
+  const netInp = row0.querySelector('input[name="net_km"]');
+  const label  = netInp?.closest('.form-field')?.querySelector('label');
+  if (!label) return;
+
+  const span = document.createElement('span');
+  span.id = 'net-total-badge';
+  span.className = 'net-total-badge';
+  span.textContent = '0';
+  label.appendChild(span);
+}
+function updateTotalNetKm(){
+  let total = 0;
+  document.querySelectorAll('#trip-row2-container .trip-row2 input[name="net_km"]').forEach(el=>{
+    const n = parseFloat(String(el.value||'').replace(/,/g,'').trim());
+    if (!isNaN(n)) total += n;
+  });
+  const badge = document.getElementById('net-total-badge');
+  if (badge) badge.textContent = total ? String(total) : '0';
+}
+// ========================================================================
+// === chain "last_reading" from previous row's closing ===================
+function _rows() {
+  return Array.from(row2Container.querySelectorAll('.trip-row2'));
+}
+function _prevRow(row) {
+  const rs = _rows(); const i = rs.indexOf(row);
+  return i > 0 ? rs[i - 1] : null;
+}
+
+function setRowLastFromPrev(row) {
+  const last = row.querySelector('[name="last_reading"]');
+  if (!last) return;
+   // INACTIVE → no chaining; keep editable
+ if (!isOdoActive()) {
+   last.readOnly = false;
+   last.classList.remove('readonly');
+   delete last.dataset.autoLast;
+   return;
+ }
+
+  const prev = _prevRow(row);
+  if (!prev) return; // row 0 handled elsewhere
+
+  const prevClose = prev.querySelector('[name="closing_reading"]');
+  const v = (prevClose && prevClose.value.trim() !== '') ? prevClose.value.trim() : '';
+
+  if (v !== '') {
+    last.value = v;
+    last.readOnly = true;
+    last.classList.add('readonly');
+    last.dataset.autoLast = '1';
+  } else if (last.dataset.autoLast === '1') {
+    // only unlock/clear if we were the ones who set it
+    last.value = '';
+    last.readOnly = false;
+    last.classList.remove('readonly');
+    delete last.dataset.autoLast;
+  }
+  // recompute net for this row if closing already present
+  recalcRowNetKm(row);
+  updatePlusVisibility(); 
+}
+
+function bindLastChainForRow(row) {
+  if (!row || row.dataset.lastChainBound === '1') return;
+  row.dataset.lastChainBound = '1';
+
+  // When user focuses "Last reading" in this row, pull from previous closing
+  const last = row.querySelector('[name="last_reading"]');
+  if (last) last.addEventListener('focus', () => setRowLastFromPrev(row));
+
+  // If previous row's "Closing" changes, keep this row's "Last" in sync
+  const prev = _prevRow(row);
+  const prevClose = prev && prev.querySelector('[name="closing_reading"]');
+  if (prevClose) {
+    const upd = () => setRowLastFromPrev(row);
+    prevClose.addEventListener('input', upd);
+    prevClose.addEventListener('change', upd);
+  }
+}
+
+function bindAllLastChains() {
+  _rows().forEach((row, i) => { if (i > 0) bindLastChainForRow(row); });
+}
+// =======================================================================
+
+// --- PLUS visibility: only when the last row is complete -------------------
+function _toNumBasic(v){
+  const n = parseFloat(String(v ?? '').replace(/,/g,'').trim());
+  return Number.isFinite(n) ? n : null;
+}
+function hasFilledDate(el){
+  if (!el) return true;
+  // flatpickr path
+  if (el._flatpickr && el._flatpickr.selectedDates && el._flatpickr.selectedDates[0]) {
+    return true;
+  }
+  // native / plain text fallback – accept `YYYY-MM-DDTHH:MM` or `dd/mm/yyyy`
+  const v = (el.value || '').trim();
+  return /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) || /\b\d{2}\/\d{2}\/\d{4}\b/.test(v);
+}
+
+function num(v){
+  const n = parseFloat(String(v ?? '').replace(/,/g,'').trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+function isRowComplete(row){
+  if (!row) return false;
+
+  const start = row.querySelector('input[name="trip_start_datetime"]');
+  const end   = row.querySelector('input[name="trip_complete_datetime"]');
+  const from  = row.querySelector('[name="trip_from"]');
+  const to    = row.querySelector('[name="trip_to"]');
+  const last  = row.querySelector('[name="last_reading"]');
+  const close = row.querySelector('[name="closing_reading"]');
+
+  if (!hasFilledDate(start) || !hasFilledDate(end)) return false;
+  if (!from || !from.value.trim() || !to || !to.value.trim()) return false;
+
+  const lv = num(last && last.value);
+  const cv = num(close && close.value);
+  return lv != null && cv != null && cv >= lv;
+}
+
+
+
+function lastTripRow(){
+  const rows = row2Container.querySelectorAll('.trip-row2');
+  return rows.length ? rows[rows.length - 1] : null;
+}
+
+
+
+
+function updatePlusVisibility(){
+  if (!addBtn) return;
+
+  // park the single "+" at Row 0's remark group
+  anchorPlusToRow0();
+
+  // Show "+" only if the LAST row is complete
+  const row   = lastTripRow();
+  const ready = isRowComplete(row);
+
+  // If there is a TSI select, respect it; otherwise don't block
+  const hasTSI = !tsi || (String(tsi.value || '').trim() !== '');
+  const show   = (isEditing || hasTSI) && ready;
+
+  // Beat any stale CSS
+  addBtn.style.setProperty('display', show ? 'inline-block' : 'none', 'important');
+  addBtn.style.pointerEvents = show ? 'auto' : 'none';
+}
+function clampToMinOnChange(input){
+  if (!input || input.dataset.minClampBound === '1') return;
+  input.dataset.minClampBound = '1';
+
+  const clamp = () => {
+    // if value is earlier than HTML min (YYYY-MM-DDTHH:MM), bump it up
+    if (input.value && input.min && input.value < input.min) {
+      input.value = input.min;
+      input.dispatchEvent(new Event('input', { bubbles: true })); // keep dependents in sync
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+
+  input.addEventListener('change', clamp, true);
+  input.addEventListener('blur', clamp, true);
+}
+
+function anchorPlusToRow0(){
+  if (!addBtn || !row2Container) return;
+  const row0 = row2Container.querySelector('.trip-row2');   // first row
+  if (!row0) return;
+  const target = row0.querySelector('.remark-inline') || row0;
+  if (target && addBtn.parentNode !== target) target.appendChild(addBtn);
+}
+
+// watch a row and re-check + when anything changes
+function bindRowCompletionWatch(row){
+  if (!row || row.dataset.watchBound === '1') return;
+  row.dataset.watchBound = '1';
+  [
+    'input[name="trip_start_datetime"]',
+    '[name="trip_from"]',
+    'input[name="trip_complete_datetime"]',
+    '[name="trip_to"]',
+    '[name="last_reading"]',
+    '[name="closing_reading"]'
+  ].forEach(sel => {
+    const el = row.querySelector(sel);
+    if (el){
+      el.addEventListener('input',  updatePlusVisibility);
+      el.addEventListener('change', updatePlusVisibility);
+    }
+  });
+}
+function getOdoStatusEl() {
+  return (
+    document.getElementById('id_odo_meter_status') ||
+    document.getElementById('id_odometer_status') ||
+    document.querySelector('[name="odo_meter_status"],[name="odometer_status"]')
+  );
+}
+function isOdoActive() {
+  const el = getOdoStatusEl();
+  if (!el) return false; // don't assume active until we actually have a value
+
+  const val = String(el.value ?? '').trim().toLowerCase();
+  const txt = (el.options && el.selectedIndex >= 0
+               ? el.options[el.selectedIndex].text
+               : el.textContent || '').trim().toLowerCase();
+
+  return val === 'active' || txt === 'active' || val === '1' || val === 'true';
+}
+function reapplyOdoStatusToAllRows() {
+  // Row 0: fill from equipment (or unlock if inactive)
+  fillRow0LastReadingFromEquipment();
+
+  const rows = _rows();
+  if (!rows.length) return;
+
+  if (!isOdoActive()) {
+    // INACTIVE → all rows manual
+    rows.forEach(row => {
+      const last = row.querySelector('[name="last_reading"]');
+      if (!last) return;
+      last.readOnly = false;
+      last.classList.remove('readonly');
+      delete last.dataset.autoLast;
+    });
+    return;
+  }
+
+  // ACTIVE → rows 1+ chain from previous closing
+  rows.forEach((row, i) => { if (i > 0) setRowLastFromPrev(row); });
+}
+
+
+  function addSegment() {
+    const template = row2Container.querySelector('.trip-row2');
+    if (!template) return;
+
+    const clone  = template.cloneNode(true);
+    
+  // ⬇️ REMOVE any copied "Net km" total badge from the clone
+  clone.querySelectorAll('.net-total-badge, #net-total-badge').forEach(n => n.remove());
+
+    const lastClone = clone.querySelector('[name="last_reading"]');
+    if (lastClone) { lastClone.readOnly = false; lastClone.classList.remove('readonly'); lastClone.value = ''; }
+    const index  = row2Container.querySelectorAll('.trip-row2').length;
+    
+    clone.dataset.index = String(index);
+
+    // remove the + from the clone (must not duplicate the same id)
+    const plusInClone = clone.querySelector('#add-trip-segment');
+    if (plusInClone) plusInClone.remove();
+
+    // wipe values and fix ids/for=
+    clearValues(clone);
+    uniquifyIds(clone, index);
+
+    // add a remove button next to the remark control
+    // mark the remark container for fixed-width CSS
+    const remark = clone.querySelector('[name="remark"]');
+  const field  = remark ? remark.closest('.form-field') : null;
+  if (field) field.classList.add('remark-wrap');   // fixed width
+
+  const inline = remark ? remark.closest('.remark-inline') : null;
+  if (inline) {
+    const minus = document.createElement('button');
+    minus.type = 'button';
+    minus.className = 'btn-minus'; // same size as +, recolor via CSS
+    minus.title = 'Remove row';
+    minus.setAttribute('aria-label', 'Remove row');
+    minus.textContent = '−';
+    minus.addEventListener('click', () => {
+      clone.remove();
+      wireAllDateMins(); // re-chain mins for following rows
+      if (typeof refreshTimeChain === 'function') refreshTimeChain();
+      updatePlusVisibility();
+      updateTotalNetKm();  
+    });
+    inline.appendChild(minus);
+  }
+
+  row2Container.appendChild(clone);
+  attachDateListenersOnce(clone);
+  attachReadingValidation(clone);
+  bindNetKmAuto(clone);
+  // NEW: chain the last-reading for this new row
+  bindLastChainForRow(clone);
+  setRowLastFromPrev(clone);
+  bindRowCompletionWatch(clone);
+  updatePlusVisibility(); 
+  wireAllDateMins();
+   injectNetTotalBadge();            // ensures the badge exists
+  updateTotalNetKm();
+  if (typeof refreshTimeChain === 'function') refreshTimeChain();
+}
+
+  // === serialize on submit (paste this block) ===============================
+  function addHidden(name, value) {
+    const h = document.createElement('input');
+    h.type = 'hidden';
+    h.name = name;
+    h.value = value ?? '';
+    h.className = 'extra-hidden';
+    form.appendChild(h);
+  }
+
+  form.addEventListener('submit', function () {
+    // clear any previously added hiddens
+    form.querySelectorAll('.extra-hidden').forEach(el => el.remove());
+
+    const rows = Array.from(row2Container.querySelectorAll('.trip-row2'));
+
+    // 1) serialize ALL segments (row 0 + clones)
+    rows.forEach(row => {
+      const v = sel => {
+        const el = row.querySelector(sel);
+        return el ? el.value : '';
+      };
+      addHidden('seg_trip_start_datetime[]',    v('input[name="trip_start_datetime"]'));
+      addHidden('seg_trip_from[]',              v('[name="trip_from"]'));
+      addHidden('seg_trip_complete_datetime[]', v('input[name="trip_complete_datetime"]'));
+      addHidden('seg_trip_to[]',                v('[name="trip_to"]'));
+      addHidden('seg_last_reading[]',           v('[name="last_reading"]'));
+      addHidden('seg_closing_reading[]',        v('[name="closing_reading"]'));
+      addHidden('seg_net_km[]',                 v('[name="net_km"]'));
+      addHidden('seg_remark[]',                 v('[name="remark"]'));
+    });
+
+    // 2) prevent ModelForm from binding CLONES only (keep row 0 names intact)
+    rows.slice(1).forEach(row => {
+      row.querySelectorAll('[name]').forEach(el => el.removeAttribute('name'));
+    });
+  });
+  // ==========================================================================
+  const eqSel = document.getElementById('id_machine_name');
+  if (eqSel)  eqSel.addEventListener('change', () => { wireAllDateMins();if (typeof refreshTimeChain === 'function') refreshTimeChain();fillRow0LastReadingFromEquipment();reapplyOdoStatusToAllRows();updatePlusVisibility();  });
+  // wire up
+  if (addBtn) addBtn.addEventListener('click', addSegment);
+  if (tsi) {
+  tsi.addEventListener('change', togglePlus);
+  tsi.addEventListener('change', () => {
+    togglePlus();
+    setTimeout(() => {
+      syncEquipmentSelectToTSI();  
+      fillRow0LastReadingFromEquipment();
+      reapplyOdoStatusToAllRows();
+      wireAllDateMins();
+      if (typeof refreshTimeChain === 'function') refreshTimeChain();
+      updatePlusVisibility();
+      if (window.__forceTripStartPrefill) window.__forceTripStartPrefill();
+
+    }, 0);
+    
+  });
+  togglePlus(); // run once on load (handles edit mode too)
+  wireAllDateMins(); 
+  if (typeof refreshTimeChain === 'function') refreshTimeChain();
+  fillRow0LastReadingFromEquipment();
+  updatePlusVisibility(); 
+ reapplyOdoStatusToAllRows();   // initial pass on load/edit
+}
+
+  function togglePlus(){ updatePlusVisibility(); }
+
+// then your inits/binds:
+Array.from(row2Container.querySelectorAll('.trip-row2')).forEach(bindRowCompletionWatch);
+updatePlusVisibility();
+// … all of your long (function(){ … })(); block above …
+// Back-compat aliases (if some code calls the “2” versions)
+window.fetchLatestCompleteISO2   ||= fetchLatestCompleteISO;
+window.fetchLatestCompleteByKey2 ||= fetchLatestCompleteByKey;
+window.getSelectedMachineId2     ||= getSelectedMachineId;
+window.getSelectedMachineKey2    ||= window.getSelectedMachineKey;
+
+// (optional) polyfill CSS.escape for older browsers
+if (typeof CSS === 'undefined' || typeof CSS.escape !== 'function') {
+  window.CSS = window.CSS || {};
+  CSS.escape = CSS.escape || function (s) {
+    return String(s).replace(/[^a-zA-Z0-9_\-]/g, '\\$&');
+  };
+}
+// ⬇️ Add this just before the IIFE closes
+(function exposeHelpers(){
+  const expose = {
+    computeStartISOSync,
+    
+    latestCompleteISOByMaxClosingFromTable,
+    latestCompleteFromTable,
+    fetchLatestCompleteISO,
+    fetchLatestCompleteByKey,
+    getSelectedMachineId,
+    // if you have these in the IIFE and use them elsewhere, export too:
+    getMachineStartFloor,
+    wireAllDateMins,
+    refreshTimeChain
+  };
+  for (const [k, v] of Object.entries(expose)) {
+    if (typeof window[k] !== 'function' && typeof v === 'function') {
+      window[k] = v;
+    }
+  }
+})();
+})();
+
+window.addEventListener('load', () => { window.wireAllDateMins?.(); }
+
+);
+
+
+
+
+(function () {
+    const yardSel =
+    document.getElementById('id_yard') ||
+    document.getElementById('id_yard_name');        // fallback for trip form
+
+  const machineSel =
+    document.getElementById('id_machine') ||
+    document.getElementById('id_machine_name');
+  if (!yardSel || !machineSel) return;
+
+  if (machineSel.dataset.bound === '1') return;
+  machineSel.dataset.bound = '1';
+
+  const companyId = "{{ selected_company_id|default:'' }}";
+  const urlBase   = "{% url 'ajax_machines_for_yard' %}";
+
+  async function loadMachines() {
+    const yard = (yardSel.value || '').trim();
+    const prev = machineSel.value; // remember current machine
+    const ts = machineSel.tomselect;
+
+    if (!yard) {
+      if (ts) {
+        ts.clear(); ts.clearOptions();
+        ts.addOption({value:"", text:"---------"});
+        ts.refreshOptions(false);
+      } else {
+        machineSel.innerHTML = '<option value="">---------</option>';
+      }
+      return;
+    }
+
+    const html = await fetch(
+      `${urlBase}?yard=${encodeURIComponent(yard)}&company=${encodeURIComponent(companyId)}`,
+      { credentials: 'same-origin' }
+    ).then(r => r.text());
+
+    if (ts) {
+      // parse the returned <option> HTML into {value,text} objects
+      const tmp = document.createElement('select');
+      tmp.innerHTML = html;
+      const items = Array.from(tmp.options).map(o => ({ value: o.value, text: o.text }));
+
+      ts.clear();            // clear current selection
+      ts.clearOptions();     // remove old options
+      ts.addOptions(items);  // add new options
+      ts.refreshOptions(false);
+      if (prev && items.some(i => i.value === prev)) ts.setValue(prev, true);
+      ts.open();             // show the list immediately
+      syncEquipmentSelectToTSI();
+if (window.__forceTripStartPrefill) setTimeout(window.__forceTripStartPrefill, 0);
+    // 👇 run the start-time prefill AFTER the machine list is rebuilt
+    // inside loadMachines(), TomSelect branch after ts.refreshOptions(false) / ts.open()
+if (window.__forceTripStartPrefill) setTimeout(window.__forceTripStartPrefill, 0);
+  } else {
+    machineSel.innerHTML = html;
+    syncEquipmentSelectToTSI();
+if (window.__forceTripStartPrefill) setTimeout(window.__forceTripStartPrefill, 0);
+    // restore previous selection if still present
+    if (prev && machineSel.querySelector(`option[value="${prev}"]`)) {
+      machineSel.value = prev;
+    }
+
+    // 👇 same for native <select>
+   // inside loadMachines(), TomSelect branch after ts.refreshOptions(false) / ts.open()
+if (window.__forceTripStartPrefill) setTimeout(window.__forceTripStartPrefill, 0);
+  }
+}
+  yardSel.addEventListener('change', loadMachines);
+
+  // initial fill if yard is already selected
+  if ((yardSel.value || '').trim()) loadMachines();
+})();
+
+function tsiEnsureOdoDropdown() {
+  const el = document.getElementById('id_odo_meter_status');
+  if (!el) return;
+  // If your form already renders choices, you can skip rebuilding; this is safe no-op.
+  // (Keeping it here in case the backend renders a free text <input> in some cases.)
+  if (el.tagName.toLowerCase() !== 'select') {
+    const sel = document.createElement('select');
+    sel.id = el.id; sel.name = el.name; sel.className = el.className;
+    sel.innerHTML = '<option value="" disabled selected>Select status</option>'
+                  + '<option value="ACTIVE">ACTIVE</option>'
+                  + '<option value="INACTIVE">INACTIVE</option>';
+    el.parentNode.replaceChild(sel, el);
+  }
+}
+
+/* use preloaded equipment_info for instant fill, then (optionally) refine via API */
+function tsiApplyFromEquipment(selectEl) {
+  const equipmentId   = selectEl.value;
+  const equipInfoAll  = window.EQUIP_INFO;
+  const info          = equipInfoAll[equipmentId] || {};
+
+  const driverEl      = document.getElementById('id_driver_name');
+  const driverMobEl   = document.getElementById('id_driver_mobile');
+  const odoEl         = document.getElementById('id_odo_meter_status');
+
+  if (driverEl)    driverEl.value = info.driver_name || '';
+  if (driverMobEl) driverMobEl.value = info.driver_contact || '';
+  if (odoEl) {
+    const v = String(info.meter_status || '').trim().toUpperCase();
+    odoEl.value = (v === 'ACTIVE' || v === 'INACTIVE') ? v : '';
+    odoEl.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // opening reading to show (latest closing from trip table, else equipment opening)
+  const openingReading = (info.latest_closing_reading ?? info.opening_reading ?? '');
+
+  const box = document.getElementById('tsi-equipment-details');
+  if (box) {
+    if (!equipmentId) { box.innerHTML = ''; return; }
+    box.textContent = 'Loading equipment…';
+    fetch(`/api/equipment/${equipmentId}/`, { credentials: 'same-origin' })
+      .then(r => r.json())
+      .then(data => {
+        const dash = v => (v === null || v === undefined || v === '') ? '—' : String(v);
+        box.innerHTML = `
+          <span><strong>Branch:</strong> ${dash(data.branch_name)}</span>
+          <span><strong>Type:</strong> ${dash(data.type)}</span>
+          <span><strong>Insurance Renewal:</strong> ${dash(data.insurance_renewal_date)}</span>
+          <span><strong>Avg. Mileage:</strong> ${dash(data.avg_mileage)}</span>
+          <span><strong>Opening Reading Km/hr:</strong> ${dash(openingReading)}</span>
+        `;
+      })
+      .catch(() => {
+        // If API fails, still show our openingReading from preloaded info
+        const dash = v => (v === null || v === undefined || v === '') ? '—' : String(v);
+        box.innerHTML = `
+          <span><strong>Opening Reading Km/hr:</strong> ${dash(openingReading)}</span>
+        `;
+      });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  tsiEnsureOdoDropdown();
+
+  // Wire up for TSI form’s machine field
+  const tsiMachine = document.getElementById('id_machine');  // Trip Sheet Issue machine
+  if (tsiMachine) {
+    tsiMachine.addEventListener('change', () => tsiApplyFromEquipment(tsiMachine));
+    if (tsiMachine.value) tsiApplyFromEquipment(tsiMachine); // prefill on edit
+  }
+
+  // Also make sure B.No. can’t be edited even by keyboard tricks
+  const bno = document.getElementById('id_b_no');
+  if (bno) {
+    bno.readOnly = true;
+    bno.addEventListener('keydown', e => e.preventDefault());
+    bno.addEventListener('paste',  e => e.preventDefault());
+  }
+});
+
+
+document.addEventListener('DOMContentLoaded', function () {
+ 
+  const tsiMachine = document.querySelector('#tsi-form #id_machine');
+   if (tsiMachine && !tsiMachine.tomselect) {
+     new TomSelect(tsiMachine, {
+       create: false,
+       allowEmptyOption: true,
+       openOnFocus: true,
+       preload: true,
+       searchField: ['text'],
+       maxOptions: 10000,
+       sortField: { field: 'text', direction: 'asc' }
+     });
+   }
+
+  
+   const fuelMachine = document.querySelector('#fuel-form #id_machine_name');
+   if (fuelMachine && !fuelMachine.tomselect) {
+     new TomSelect(fuelMachine, {
+       create: false,
+       allowEmptyOption: true,
+       openOnFocus: true,
+       preload: true,
+       searchField: ['text'],
+       maxOptions: 10000,
+       sortField: { field: 'text', direction: 'asc' }
+     });
+   }
+ });
+document.addEventListener('DOMContentLoaded', () => {
+  // ---------- helpers ----------
+  function initTS(selectEl, cfg = {}) {
+    if (!selectEl || selectEl.tomselect) return selectEl?.tomselect || null;
+
+    // Kill any "nice-select" wrapper only on the ISSUE pages we control
+    const wrap = selectEl.nextElementSibling;
+    if (wrap && wrap.classList.contains('nice-select')) {
+      wrap.remove();
+      selectEl.style.display = '';
+    }
+    // prevent future re-wrapping by nice-select
+    selectEl.dataset.niceSelect = 'skip';
+
+    return new TomSelect(selectEl, {
+      create: false,
+      allowEmptyOption: true,
+      openOnFocus: true,
+      preload: true,
+      searchField: ['text'],
+      maxOptions: 10000,
+      sortField: { field: 'text', direction: 'asc' },
+      ...cfg
+    });
+  }
+
+  function destroyTS(selectEl) {
+    if (selectEl && selectEl.tomselect) {
+      selectEl.tomselect.destroy();
+      delete selectEl.tomselect;
+    }
+  }
+
+  // ---------- STRICT SCOPING ----------
+  // Allow TomSelect only inside these ISSUE forms
+  const ALLOW = [
+    { root: '#tsi-form',  fields: ['#id_machine'] },        // Trip Sheet Issue
+    { root: '#fuel-form', fields: ['#id_machine_name', '#id_machine'] } // Fuel Sheet Issue (depending on your field)
+  ];
+
+  // Disallow TomSelect inside these DATA INPUT forms
+  const DENY = [
+    '#trip-form',        // Trip Data Input
+    '#fuel-data-form'    // Fuel Data Input
+  ];
+
+  // 1) Teardown on disallowed pages (just in case something bound earlier)
+  DENY.forEach(container => {
+    const root = document.querySelector(container);
+    if (!root) return;
+    root.querySelectorAll('select').forEach(destroyTS);
+    // NOTE: we do NOT touch "nice-select" on DENY pages
+  });
+
+  // 2) Initialize only on the two ISSUE pages
+  ALLOW.forEach(({ root, fields }) => {
+    const scope = document.querySelector(root);
+    if (!scope) return;
+
+    fields.forEach(sel => {
+      const el = scope.querySelector(sel);
+      if (el) initTS(el);
+    });
+
+    // Trip Sheet Issue extras
+    if (root === '#tsi-form') {
+      const tsiMachine =
+        scope.querySelector('#id_machine') || scope.querySelector('[name="machine"]');
+
+      if (tsiMachine) {
+        const onChange = () =>
+          (typeof tsiApplyFromEquipment === 'function') && tsiApplyFromEquipment(tsiMachine);
+        tsiMachine.addEventListener('change', onChange);
+        if (tsiMachine.value) onChange(); // prefill on edit
+      }
+
+      // Lock B.No. (V.No.)
+      const bno = scope.querySelector('#id_b_no');
+      if (bno) {
+        bno.readOnly = true;
+        bno.addEventListener('keydown', e => e.preventDefault());
+        bno.addEventListener('paste',  e => e.preventDefault());
+      }
+    }
+  });
+});
+(function () {
+  const debounce = (fn, ms=150) => { let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); }; };
+
+  async function loadSuggest(field, q) {
+    const url = new URL("{% url 'trip_location_suggest' %}", window.location.origin);
+    if (q) url.searchParams.set("q", q);
+    url.searchParams.set("field", field);
+    const r = await fetch(url, {headers: {"X-Requested-With":"fetch"}});
+    if (!r.ok) return [];
+    const json = await r.json();
+    return Array.isArray(json.results) ? json.results : [];
+  }
+
+  function bind(input, listId, field) {
+    const list = document.getElementById(listId);
+    if (!input || !list) return;
+    const update = debounce(async () => {
+      const q = input.value.trim();
+      const items = await loadSuggest(field, q);
+      list.innerHTML = "";
+      for (const v of items) {
+        const opt = document.createElement("option");
+        opt.value = v;
+        list.appendChild(opt);
+      }
+    }, 150);
+    input.addEventListener("focus", update);
+    input.addEventListener("input", update);
+  }
+
+  // Bind existing single-row Django fields (we set their list attr above)
+  bind(document.getElementById("{{ form.trip_from.id_for_label }}"), "trip_from_suggest", "from");
+  bind(document.getElementById("{{ form.trip_to.id_for_label }}"),   "trip_to_suggest",   "to");
+
+  // Bind any edit-mode rows that render native <input name="trip_from|trip_to">
+  // (Loop across all rows that have list attributes already)
+  document.querySelectorAll('input[name="trip_from"][list="trip_from_suggest"]').forEach(el => {
+    bind(el, "trip_from_suggest", "from");
+  });
+  document.querySelectorAll('input[name="trip_to"][list="trip_to_suggest"]').forEach(el => {
+    bind(el, "trip_to_suggest", "to");
+  });
+
+  // If you add segments dynamically, re-bind after insertion:
+  window.bindTripSuggestForNewRow = function(rowEl){
+    const fromEl = rowEl.querySelector('input[name="trip_from"]');
+    const toEl   = rowEl.querySelector('input[name="trip_to"]');
+    if (fromEl) fromEl.setAttribute("list","trip_from_suggest");
+    if (toEl)   toEl.setAttribute("list","trip_to_suggest");
+    if (fromEl) bind(fromEl, "trip_from_suggest", "from");
+    if (toEl)   bind(toEl,   "trip_to_suggest",   "to");
+  };
+})();
+(function () {
+  // Reuse helpers; if they already exist from the trip form, this will be a no-op
+  const debounce = (fn, ms=150) => { let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); }; };
+
+  async function loadSuggest(field, q) {
+    const url = new URL("{% url 'trip_location_suggest' %}", window.location.origin);
+    if (q) url.searchParams.set("q", q);
+    url.searchParams.set("field", field);              // "from" or "to"
+    const r = await fetch(url, {headers: {"X-Requested-With": "fetch"}});
+    if (!r.ok) return [];
+    const json = await r.json();
+    return Array.isArray(json.results) ? json.results : [];
+  }
+
+  function bind(input, listId, field) {
+    if (!input) return;
+    const list = document.getElementById(listId);
+    if (!list) return;
+    input.setAttribute("list", listId);
+
+    const update = debounce(async () => {
+      const q = input.value.trim();
+      const items = await loadSuggest(field, q);
+      list.innerHTML = "";
+      for (const v of items) {
+        const opt = document.createElement("option");
+        opt.value = v;
+        list.appendChild(opt);
+      }
+    }, 150);
+
+    input.addEventListener("focus", update);
+    input.addEventListener("input", update);
+  }
+
+  // Find the two fields inside the fuel form by their input names.
+  // If your field names are different, adjust the selectors below.
+  const form = document.getElementById("fuel-form");
+  if (!form) return;
+
+  const fromEl = form.querySelector('input[name="trip_from"], input[name="seg_trip_from[]"]');
+  const toEl   = form.querySelector('input[name="trip_to"],   input[name="seg_trip_to[]"]');
+
+  bind(fromEl, "fuel_trip_from_suggest", "from");
+  bind(toEl,   "fuel_trip_to_suggest",   "to");
+})();
+(function () {
+  function enhance(select, opts) {
+    const maxH = (opts?.maxHeight ?? 260) | 0;
+
+    // hide native select
+    select.style.display = "none";
+
+    // wrapper
+    const wrap  = document.createElement("div");
+    wrap.className = "nice-select";
+    wrap.tabIndex  = 0;
+
+    const value = document.createElement("div");
+    value.className = "nice-select__value";
+    value.textContent = select.options[select.selectedIndex]?.text || select.options[0]?.text || "";
+
+    const list = document.createElement("div");
+    list.className = "nice-select__list";
+    list.style.maxHeight = maxH + "px";
+
+    [...select.options].forEach((opt, i) => {
+      const item = document.createElement("div");
+      item.className = "nice-select__item";
+      item.dataset.value = opt.value;
+      item.dataset.index = String(i);
+      item.textContent   = opt.textContent;
+      if (opt.disabled) item.classList.add("is-disabled");
+      if (opt.selected) item.classList.add("is-selected");
+      list.appendChild(item);
+    });
+
+    wrap.appendChild(value);
+    wrap.appendChild(list);
+    select.parentNode.insertBefore(wrap, select.nextSibling);
+
+    // helpers
+    const open  = () => { document.querySelectorAll(".nice-select.is-open").forEach(n=>n!==wrap&&n.classList.remove("is-open")); wrap.classList.add("is-open"); scrollSelected(); };
+    const close = () => { wrap.classList.remove("is-open"); clearHighlight(); };
+    const toggle= () => wrap.classList.contains("is-open") ? close() : open();
+
+    function selectValue(val){
+      const prev = select.value;
+      select.value = val;
+      value.textContent = select.options[select.selectedIndex]?.text || value.textContent;
+      list.querySelectorAll(".nice-select__item").forEach(n => n.classList.toggle("is-selected", n.dataset.value === val));
+      if (prev !== val) select.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+    function clearHighlight(){ list.querySelectorAll(".is-highlight").forEach(n=>n.classList.remove("is-highlight")); }
+    function highlight(el){ clearHighlight(); if(!el) return; el.classList.add("is-highlight"); el.scrollIntoView({block:"nearest"}); }
+    function scrollSelected(){ (list.querySelector(".is-selected") || list.querySelector(".nice-select__item"))?.scrollIntoView({block:"nearest"}); }
+
+    // events
+    wrap.addEventListener("click", e => { if (!e.target.closest(".nice-select__list")) toggle(); });
+    list.addEventListener("click", e => {
+      const item = e.target.closest(".nice-select__item"); if (!item || item.classList.contains("is-disabled")) return;
+      selectValue(item.dataset.value); close(); wrap.focus();
+    });
+    wrap.addEventListener("keydown", e => {
+      const key = e.key;
+      if (key === " " || key === "Enter") { e.preventDefault(); toggle(); return; }
+      if (key === "Escape" || key === "Esc") { close(); return; }
+      if (key === "Tab") { close(); return; }
+
+      const enabled = [...list.querySelectorAll(".nice-select__item:not(.is-disabled)")];
+      if (!enabled.length) return;
+      let idx = enabled.findIndex(n=>n.classList.contains("is-highlight"));
+      if (idx === -1) idx = enabled.findIndex(n=>n.classList.contains("is-selected"));
+
+      if (key === "ArrowDown" || key === "Down") { e.preventDefault(); idx = Math.min(enabled.length-1, (idx<0?-1:idx)+1); highlight(enabled[idx]); if (!wrap.classList.contains("is-open")) open(); }
+      else if (key === "ArrowUp" || key === "Up") { e.preventDefault(); idx = Math.max(0, (idx<0?1:idx)-1); highlight(enabled[idx]); if (!wrap.classList.contains("is-open")) open(); }
+      else if (key === "Home") { e.preventDefault(); highlight(enabled[0]); if (!wrap.classList.contains("is-open")) open(); }
+      else if (key === "End")  { e.preventDefault(); highlight(enabled[enabled.length-1]); if (!wrap.classList.contains("is-open")) open(); }
+    });
+    document.addEventListener("click", e => { if (!wrap.contains(e.target)) close(); });
+
+    // keep in sync if select changes elsewhere
+    select.addEventListener("change", () => {
+      const val = select.value;
+      value.textContent = select.options[select.selectedIndex]?.text || value.textContent;
+      list.querySelectorAll(".nice-select__item").forEach(n => n.classList.toggle("is-selected", n.dataset.value === val));
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const sel = document.getElementById("input_id");
+    if (!sel) return;
+    // Avoid double-enhancing
+    if (!sel.nextElementSibling || !sel.nextElementSibling.classList.contains("nice-select")) {
+      enhance(sel, { maxHeight: 260 });
+    }
+  });
+})();
+/* Enhance Yard + Equipment selects with the same nice-select UI */
+(function () {
+  function enhanceOne(sel) {
+    if (!sel) return;
+    if (sel.multiple) return;                     // we only style single selects
+    if (sel.dataset.niceSelect === '1') return;   // already enhanced
+    if (window.initNiceSelect) window.initNiceSelect(sel, { maxHeight: 320 });
+  }
+
+  function reinitAround(selectEl) {
+    // remove wrapper if it exists, then re-init fresh
+    const wrap = selectEl && selectEl.nextElementSibling;
+    if (wrap && wrap.classList && wrap.classList.contains('nice-select')) {
+      wrap.remove();
+    }
+    if (selectEl) {
+      delete selectEl.dataset.niceSelect;
+      enhanceOne(selectEl);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    // Target Yard and Equipment by name (Django default names)
+    const yardSel = document.querySelector('select[name="yard"]');
+    const eqSel   = document.querySelector('select[name="machine_name"]');
+
+    enhanceOne(yardSel);
+    enhanceOne(eqSel);
+
+    // If Yard change causes Equipment options to be refreshed (AJAX/server),
+    // force rebuild of the nice-select UI so it reflects new options.
+    if (yardSel && eqSel) {
+      yardSel.addEventListener('change', function () {
+        reinitAround(eqSel);
+      });
+    }
+
+    // Also watch the form for nodes being replaced/added (some code replaces the <select>)
+    const scope = document.getElementById('trip-form') || document.body;
+    const mo = new MutationObserver(muts => {
+      muts.forEach(m => {
+        m.addedNodes.forEach(n => {
+          if (n.nodeType !== 1) return;
+          if (n.matches && (n.matches('select[name="yard"]') || n.matches('select[name="machine_name"]'))) {
+            enhanceOne(n);
+          }
+          if (n.querySelectorAll) {
+            n.querySelectorAll('select[name="yard"], select[name="machine_name"]').forEach(enhanceOne);
+          }
+        });
+      });
+    });
+    mo.observe(scope, { childList: true, subtree: true });
+  });
+})();
+document.addEventListener('DOMContentLoaded', () => {
+  const cur = new URL(window.location.href);
+
+  // Read from URL first; else fall back to hidden input/select in the page.
+  const company = cur.searchParams.get('company')
+                  || document.querySelector('input[name="company"]')?.value
+                  || '';
+
+  const inputId = cur.searchParams.get('input_id')
+                  || document.getElementById('input_id')?.value   // the dropdown
+                  || '';
+
+  document.querySelectorAll('.pagination a[href]').forEach(a => {
+    const u = new URL(a.getAttribute('href'), window.location.href);
+    if (company) u.searchParams.set('company', company);
+    if (inputId) u.searchParams.set('input_id', inputId);
+    a.setAttribute('href', u.toString());
+  });
+});
+// Canonical: change input, never carry an old ?page=
+(function () {
+  function goToInput(nextId) {
+    const url = new URL(window.location.href);
+
+    // keep/ensure company + switch input
+    url.searchParams.set('input_id', nextId);
+    const company = url.searchParams.get('company')
+                  || document.querySelector('input[name="company"]')?.value
+                  || "{{ selected_company_id }}";
+    if (company) url.searchParams.set('company', company);
+
+    // 🔒 always drop stale pagination when switching inputs
+    url.searchParams.delete('page');
+
+    window.location.href = url.toString();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const sel = document.getElementById('input_id');
+    if (!sel) return;
+    sel.onchange = null;                         // kill any inline handler
+    sel.addEventListener('change', function () { goToInput(this.value); });
+  });
+
+  // legacy inline support
+  window.redirectToForm = function (selectEl) { goToInput(selectEl.value); };
+})();
+document.addEventListener('DOMContentLoaded', () => {
+  const cur = new URL(window.location.href);
+  const company = cur.searchParams.get('company')
+                  || document.querySelector('input[name="company"]')?.value
+                  || '';
+  const inputId = cur.searchParams.get('input_id')
+                  || document.getElementById('input_id')?.value
+                  || '';
+  document.querySelectorAll('.pagination a[href]').forEach(a => {
+    const u = new URL(a.getAttribute('href'), window.location.href);
+    if (company) u.searchParams.set('company', company);
+    if (inputId) u.searchParams.set('input_id', inputId);
+    a.setAttribute('href', u.toString());
+  });
+});
+
+// --- canonical key for the currently-selected machine (GLOBAL)
+window.getSelectedMachineKey = function () {
+  const sel = document.getElementById('id_machine_name') || document.getElementById('id_machine');
+  const txt = sel?.options?.[sel.selectedIndex]?.textContent?.trim() || '';
+  return txt.split(' - ')[0].replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+};
+
+/* === NO-CONFLICT Trip Start Prefill ==============================
+   - Finds the top "Trip start date" inputs (date + time OR single)
+   - Uses the current Equipment's latest "Trip Complete Date" from the table,
+     preferring the row with the MAX "Closing Reading" for that machine.
+   - If nothing found, falls back to Issue Date @ 00:00.
+   - Never overwrites user input.
+   - Re-runs when Equipment changes and on back/forward cache.
+   ================================================================= */
+
+// --- FORCE a visible Trip start TIME box if it's missing -------------------
+
+// === MAKE "Trip start date" visible, prefilled, and obvious on machine change ===
+(function () {
+  function findStartBits() {
+    const single = document.querySelector('input[name="trip_start_datetime"], #id_trip_start_datetime');
+    const date   = document.querySelector(
+      'input[name="trip_start_date"], #id_trip_start_date, input[name="trip_start_datetime_0"], #id_trip_start_datetime_0'
+    );
+    // best guess for time (covers your Django split names)
+    let time = document.querySelector(
+      'input[name="trip_start_time"], #id_trip_start_time, input[name="trip_start_datetime_1"], #id_trip_start_datetime_1'
+    );
+    if (!time && date) {
+      const scope = date.closest('.form-field, .form-group, .field, .row, .col') || date.parentNode;
+      time = Array.from(scope.querySelectorAll('input')).find(el => {
+        const id = (el.id||''), nm = (el.name||''), ph = (el.placeholder||'');
+        return el !== date && (el.type === 'time' || /time/i.test(id+nm) || /:/.test(ph));
+      }) || null;
+    }
+    const grp = (single || date)?.closest('.form-field, .form-group, .field, [data-field], .row') || (single || date)?.parentNode || null;
+    return { single, date, time, grp };
+  }
+
+  function ensureTimeBox(date, time) {
+    if (time || !date) return;
+    const t = document.createElement('input');
+    t.type = 'time'; t.name = 'trip_start_time'; t.id = 'id_trip_start_time';
+    t.placeholder = '--:--';
+    t.className = date.className;
+    t.style.minWidth = '7.5em';
+    date.insertAdjacentElement('afterend', t);
+    return t;
+  }
+
+  function unhideGroup(grp) {
+    if (!grp) return;
+    grp.style.removeProperty('display');
+    grp.classList.remove('d-none','hidden','visually-hidden','collapse','collapsed');
+  }
+
+  function scrollAndFlash(grp) {
+    if (!grp) return;
+    grp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    grp.style.transition = 'outline 0.2s';
+    grp.style.outline = '3px solid #3b82f6';
+    setTimeout(() => { grp.style.outline = 'none'; }, 1500);
+  }
+
+  function showTripStartNow() {
+    const { single, date, time, grp } = findStartBits();
+    if (single) {               // already a single date+time widget
+    unhideGroup(grp);
+    if (window.__forceTripStartPrefill) window.__forceTripStartPrefill();
+    scrollAndFlash(grp);
+    return;
+  }
+    if (!single && !date) return;        // no start inputs on this page
+
+    unhideGroup(grp);
+    const t = ensureTimeBox(date, time);
+
+    // run YOUR prefill (already defined earlier)
+    if (window.__forceTripStartPrefill) window.__forceTripStartPrefill();
+
+    // if we just created a time box, and date got filled, give it a value too
+    if (t && date && date.value && !t.value) {
+      // simple default to 00:00 if you didn’t compute a time
+      t.value = '00:00';
+      t.dispatchEvent(new Event('input', { bubbles: true }));
+      t.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    scrollAndFlash(grp);
+  }
+
+  function bind() {
+    const eq = document.getElementById('id_machine_name') || document.getElementById('id_machine');
+    if (eq && !eq.__startVisBound) {
+      eq.__startVisBound = true;
+      eq.addEventListener('change', () => setTimeout(showTripStartNow, 0));
+    }
+  }
+
+  // run on load and bind handlers
+  document.addEventListener('DOMContentLoaded', () => { bind(); setTimeout(showTripStartNow, 0); });
+  window.addEventListener('pageshow', () => setTimeout(showTripStartNow, 0));
+})();
+(function () {
+  // minimal setter (used only if the global prefill hook isn't available)
+  function setTripStartISO(iso, source = 'table') {
+  if (!iso) return;
+  const iso16 = String(iso).slice(0,16).replace(' ', 'T');
+  const d = toDate(iso16);
+
+  const { single, date, time } = findTopBarFields();
+
+  // helper that only overwrites user input or prior auto-fill from us
+  const setIfAllowed = (el, val) => {
+    if (!el) return;
+    const wasAuto = el.dataset.autofillStart === '1';
+    const empty   = !String(el.value || '').trim();
+    if (!empty && !wasAuto) return;            // don't clobber user input
+    if (el._flatpickr) el._flatpickr.setDate(toDate(val), false);
+    else el.value = val;
+    el.dataset.autofillStart = '1';
+    el.dataset.autofillSource = source;        // table | api | tsi | baseline
+    el.dispatchEvent(new Event('input',  { bubbles:true }));
+    el.dispatchEvent(new Event('change', { bubbles:true }));
+  };
+
+  if (single) { setIfAllowed(single, iso16); return; }
+
+  if (date) setIfAllowed(date, iso16.slice(0,10));
+  if (time) setIfAllowed(time, iso16.slice(11,16));
+}
+
+
+  function runPrefill() {
+    // Prefer your robust, no-conflict prefill pipeline
+    if (window.__forceTripStartPrefill) {
+      window.__forceTripStartPrefill();
+      return;
+    }
+    // Fallback: compute via your existing floor helper (if available)
+    var iso = (typeof getMachineStartFloor === 'function') ? getMachineStartFloor() : '';
+    if (iso) setTripStartISO(iso);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const tsi = document.getElementById('id_tsi');
+    if (!tsi) return;
+
+    // fire after TSI->machine resolution finishes
+    const go = () => setTimeout(runPrefill, 0);
+
+    tsi.addEventListener('change', go); // when V No changes
+    if (tsi.value) go();                // edit mode / already selected
+  });
+})();
+
+</script>
+
+
+
+
+{% endblock %}
